@@ -46,7 +46,7 @@ async function getCdp(): Promise<CdpLike> {
 export const isEvmAddress = (a: unknown): a is string => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a);
 
 /** USDC has 6 decimals: $12.34 -> 12340000n */
-export const toUsdcUnits = (usd: number) => BigInt(Math.round(usd * 100)) * 10_000n;
+export const toUsdcUnits = (usd: number) => BigInt(Math.round(usd * 100)) * BigInt(10_000);
 
 /** Which address (if any) this employee should get USDC at. */
 export function usdcRecipient(employee: { payoutRail?: unknown; walletAddress?: unknown } | null): string | null {

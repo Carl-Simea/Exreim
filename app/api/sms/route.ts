@@ -1,85 +1,103 @@
-import twilio from "twilio";
-import { collections } from "@/lib/db";
 import { sendSms } from "@/lib/notify/sms";
-import { reimburse } from "@/lib/payout/reimburse";
+import { texts } from "@/lib/notify/messages";
+import { rateLimit, SMS_LIMIT } from "@/lib/notify/ratelimit";
+import { twilioSignatureOk } from "@/lib/notify/twilio-signature";
+import { deps } from "@/lib/payout/deps";
+import { decide, pendingForManager } from "@/lib/payout/approvals";
+import { handleReceiptImage, startReimbursement, waitingReceiptFor } from "@/lib/payout/reimburse";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const YES = /^(y|yes|yeah|yep|work)\b/i;
-const NO = /^(n|no|nope|personal)\b/i;
+const YES = /^(y|yes|yeah|yep|ok|approve|approved|work)\b/i;
+const NO = /^(n|no|nope|nah|decline|declined|deny|personal)\b/i;
 
 const twiml = () =>
   new Response('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', {
     headers: { "Content-Type": "text/xml" },
   });
 
-// Twilio signs the public URL it called. Behind ngrok/vercel, req.url may not match,
-// so prefer PUBLIC_BASE_URL, then forwarded headers.
-function publicUrl(req: Request): string {
-  const u = new URL(req.url);
-  const base = process.env.PUBLIC_BASE_URL;
-  if (base) return base.replace(/\/$/, "") + u.pathname + u.search;
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? u.host;
-  const proto = req.headers.get("x-forwarded-proto") ?? u.protocol.replace(":", "");
-  return `${proto}://${host}${u.pathname}${u.search}`;
-}
-
-// Twilio inbound SMS webhook (form-encoded: From, Body, ...)
+// Twilio inbound SMS/MMS webhook (form-encoded: From, Body, NumMedia, MediaUrl0, ...)
 export async function POST(req: Request) {
   const form = await req.formData();
   const params: Record<string, string> = {};
   form.forEach((v, k) => (params[k] = String(v)));
 
-  const token = process.env.TWILIO_TOKEN;
-  if (token && process.env.TWILIO_SKIP_SIGNATURE !== "1") {
-    const sig = req.headers.get("x-twilio-signature") ?? "";
-    if (!twilio.validateRequest(token, sig, publicUrl(req), params)) {
-      return new Response("bad signature", { status: 403 });
+  if (!twilioSignatureOk(req, params)) return new Response("bad signature", { status: 403 });
+
+  const phone = params.From?.trim();
+  if (!phone) return twiml();
+
+  // over the limit: drop silently (replying would just feed a loop)
+  if (!(await rateLimit(`sms:${phone}`, SMS_LIMIT.limit, SMS_LIMIT.windowMs)).ok) return twiml();
+
+  const text = (params.Body ?? "").trim();
+  const isYes = YES.test(text);
+  const isNo = !isYes && NO.test(text);
+  const mediaUrl = Number(params.NumMedia ?? 0) > 0 ? params.MediaUrl0 : undefined;
+
+  // 1. manager answering an approval request
+  if ((isYes || isNo) && !mediaUrl) {
+    const pending = await pendingForManager(phone);
+    if (pending) {
+      const r = await decide(pending.id, isYes, `sms:${phone}`);
+      if (r.ok) {
+        const emp = await (await deps.collections()).employees.findOne({ id: pending.employeeId });
+        await sendSms(
+          phone,
+          isYes
+            ? texts.managerConfirmApproved(emp?.name ?? "", pending.amount)
+            : texts.managerConfirmDeclined(emp?.name ?? "", pending.amount),
+        );
+      }
+      return twiml();
     }
   }
 
-  const phone = params.From?.trim();
-  const text = (params.Body ?? "").trim();
-  if (!phone) return twiml();
-
-  const c = await collections();
+  const c = await deps.collections();
   const employee = await c.employees.findOne({ phone });
   if (!employee) return twiml();
 
-  const isYes = YES.test(text);
-  const isNo = !isYes && NO.test(text);
-  if (!isYes && !isNo) {
-    await sendSms(phone, "Reply Y if it was a work expense or N if it was personal.");
+  // 2. receipt photo
+  if (mediaUrl) {
+    await handleReceiptImage(employee, mediaUrl);
     return twiml();
   }
 
-  const tx = await c.transactions.findOne(
-    { employeeId: employee.id, status: "unsure" },
-    { sort: { timestamp: -1 } },
-  );
-  if (!tx) {
-    await sendSms(phone, "Nothing waiting on you right now.");
+  // 3. Y/N on the latest unsure charge
+  if (!isYes && !isNo) {
+    const waiting = await waitingReceiptFor(employee.id);
+    const wtx = waiting && (await c.transactions.findOne({ id: waiting.transactionId }));
+    await sendSms(phone, wtx ? texts.stillNeedReceipt(wtx.amount, wtx.merchant) : texts.replyYN());
     return twiml();
   }
+
+  const tx = await c.transactions.findOne({ employeeId: employee.id, status: "unsure" }, { sort: { timestamp: -1 } });
+  if (!tx) {
+    const waiting = await waitingReceiptFor(employee.id);
+    const wtx = waiting && (await c.transactions.findOne({ id: waiting.transactionId }));
+    await sendSms(phone, wtx ? texts.stillNeedReceipt(wtx.amount, wtx.merchant) : texts.nothingPending());
+    return twiml();
+  }
+
+  // Claim it atomically: a double "Y" only gets past here once.
+  const next = isYes ? "work" : "personal";
+  const claimed = await c.transactions.updateOne({ id: tx.id, status: "unsure" }, { $set: { status: next } });
+  if (claimed.modifiedCount !== 1) return twiml();
 
   await c.feedback.insertOne({
     transactionId: tx.id,
     employeeId: employee.id,
-    answer: isYes ? "work" : "personal",
+    answer: next,
     channel: "sms",
-    createdAt: new Date().toISOString(),
+    createdAt: deps.now().toISOString(),
   });
 
   if (isNo) {
-    await c.transactions.updateOne({ id: tx.id }, { $set: { status: "personal" } });
+    await sendSms(phone, texts.markedPersonal(tx.amount, tx.merchant));
     return twiml();
   }
 
-  // Claim it first so a double "Y" can't pay twice.
-  const claimed = await c.transactions.updateOne({ id: tx.id, status: "unsure" }, { $set: { status: "work" } });
-  if (claimed.modifiedCount === 1) {
-    await reimburse({ ...tx, status: "work" }, phone);
-  }
+  await startReimbursement({ ...tx, status: "work" }, employee);
   return twiml();
 }
