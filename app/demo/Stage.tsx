@@ -256,7 +256,7 @@ function DinnerPanel({ ev, size, delay }: { ev: DemoEvent; size: { width: number
         <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">Receipt</p>
         <PoweredBy by="Gemini" />
       </div>
-      <div className="relative mx-auto shrink-0 overflow-hidden rounded-2xl" style={{ aspectRatio: `${size.width} / ${size.height}`, width: `min(100%, calc(32vh * ${(size.width / size.height).toFixed(4)}))` }}>
+      <div className="relative mx-auto shrink-0 overflow-hidden rounded-2xl" style={{ aspectRatio: `${size.width} / ${size.height}`, width: `min(100%, calc(28vh * ${(size.width / size.height).toFixed(4)}))` }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- code-drawn svg route */}
         <img src="/demo/dinner.svg" alt="Carbone receipt" className="absolute inset-0 h-full w-full" />
         {ev.items.map((it, i) => {
@@ -287,7 +287,7 @@ function DinnerPanel({ ev, size, delay }: { ev: DemoEvent; size: { width: number
           <p className="mt-1 text-[clamp(16px,1.3vw,26px)] text-zinc-100">
             Paid you <span className="tabular-nums text-emerald-300">{usd(ev.outcome.paid)}</span> → invoiced {ev.rebill.client} <span className="tabular-nums text-sky-300">{usd(ev.rebill.amount)}</span>
           </p>
-          <p className="mt-0.5 font-mono text-[clamp(11px,0.8vw,15px)] text-zinc-500">
+          <p className="mt-0.5 truncate font-mono text-[clamp(11px,0.8vw,15px)] text-zinc-500">
             {ev.rebill.invoice} · {ev.rebill.terms} · beers not passed on
           </p>
         </motion.div>
