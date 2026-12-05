@@ -70,7 +70,13 @@ export default function MoneyFlowPanel({ initial, pollMs = 3000 }: { initial?: M
   const [error, setError] = useState(false);
   const now = useNow();
 
+  // pollMs = 0: the dashboard pushes fresh `initial` data (change stream / router refresh), no polling
   useEffect(() => {
+    if (initial) setData(initial);
+  }, [initial]);
+
+  useEffect(() => {
+    if (pollMs <= 0) return;
     let alive = true;
     const load = async () => {
       try {

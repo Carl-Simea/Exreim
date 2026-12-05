@@ -8,6 +8,7 @@ import { duration } from "@/lib/format";
 import { prepareSimulation, resetDemo } from "../actions";
 import { Card, Ticker } from "./ui";
 import { Approvals, EmployeeView, LiveFeed } from "./views";
+import MoneyFlowPanel from "./MoneyFlowPanel";
 
 export type Tab = "feed" | "approvals" | "employee";
 
@@ -212,7 +213,12 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
           transition={{ duration: 0.18 }}
           className="mt-6"
         >
-          {tab === "feed" && <LiveFeed feed={data.feed} />}
+          {tab === "feed" && (
+            <div className="space-y-4">
+              {data.moneyFlow && <MoneyFlowPanel initial={data.moneyFlow} pollMs={0} />}
+              <LiveFeed feed={data.feed} />
+            </div>
+          )}
           {tab === "approvals" && <Approvals items={data.approvals} />}
           {tab === "employee" && (
             <EmployeeView employees={data.employees} detail={data.employee} onSelect={(emp) => go({ emp, tab: "employee" })} />

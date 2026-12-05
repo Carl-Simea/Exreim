@@ -268,3 +268,52 @@ test("lint flags vague words, dropped amounts and missing units", () => {
   assert.match(w, /\$500 in the policy didn't turn into a rule/);
   assert.match(w, /per night or per stay/);
 });
+
+// ---------- local compiler (no Gemini) ----------
+
+import { compileLocally } from "../local-compile";
+
+test("local compiler reads the default policy into the same limits", () => {
+  const { rules } = compileLocally(DEFAULT_POLICY_TEXT);
+  const lim = Object.fromEntries(rules.categories.map((c) => [c.name, [c.limit, c.limitType, c.perDiem]]));
+  assert.deepEqual(lim, {
+    meals: [75, "per_day", "meals"],
+    lodging: [250, "per_night", "lodging"],
+    transport: [60, "per_transaction", null],
+    supplies: [100, "per_transaction", null],
+  });
+  assert.deepEqual(rules.exclusions.map((x) => x.label).sort(), ["alcohol", "gift cards", "tobacco"]);
+  assert.equal(rules.personalItems.length, DEFAULT_RULES.personalItems.length);
+  assert.equal(rules.dailyTotal, 500);
+  assert.equal(rules.tripTotal, 2000);
+  assert.equal(rules.perDiem, true);
+  assert.equal(rules.weekend, "flag");
+  assert.equal(rules.weekendOkOnTrips, true);
+  assert.equal(rules.receiptRequiredOver, 75);
+});
+
+test("local compiler: edits change the rules", () => {
+  const { rules } = compileLocally("Meals $40 per meal. Hotels $300/night. Weekends are not reimbursed. Receipts over $25.");
+  assert.equal(rules.categories.find((c) => c.name === "meals")?.limit, 40);
+  assert.equal(rules.categories.find((c) => c.name === "lodging")?.limit, 300);
+  assert.equal(rules.weekend, "reject");
+  assert.equal(rules.receiptRequiredOver, 25);
+  assert.deepEqual(rules.exclusions, []);
+  assert.equal(rules.perDiem, false);
+});
+
+test("compilePolicy without a key uses the local compiler, never crashes", async () => {
+  const { compilePolicy } = await import("../compile");
+  const saved = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const r = await compilePolicy("Meals $50/day. No alcohol.");
+    assert.equal(r.source, "local");
+    assert.equal(r.rules.categories[0].limit, 50);
+    const junk = await compilePolicy("lorem ipsum");
+    assert.equal(junk.source, "fallback");
+    assert.deepEqual(junk.rules, DEFAULT_RULES);
+  } finally {
+    if (saved) process.env.GEMINI_API_KEY = saved;
+  }
+});
