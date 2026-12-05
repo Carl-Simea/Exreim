@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Exreim Bank — Corporate Card & Employee Sign In</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col justify-between font-sans antialiased">
+  <!-- Executive Navy Top Header -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-emerald-600 text-white font-bold flex items-center justify-center text-lg shadow-inner">E</div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-semibold text-base sm:text-lg tracking-tight text-white">The Exreim Bank</h1>
+            <span class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-slate-800 text-emerald-400 border border-slate-700">
+              Corporate Card Portal
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">Instant Work Expense Settlement • @exreim.com Verified Access</p>
+        </div>
+      </div>
+
+      <a href="/company" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition">
+        The Bursement Company Portal →
+      </a>
+    </div>
+  </header>
+
+  <!-- Main Sign-In & Directory Container -->
+  <main class="max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <!-- Left Column: Institutional Value Prop & Quick Demo Accounts -->
+    <div class="lg:col-span-5 space-y-5">
+      <div class="bg-white border border-slate-200/90 rounded-xl p-6 shadow-xs space-y-4">
+        <span class="px-2.5 py-1 rounded text-[11px] font-semibold uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200 inline-block">
+          Zero-Wait Reimbursements
+        </span>
+        <h2 class="text-xl font-bold text-slate-900 leading-snug">
+          Swipe once. Personal stays private. Work settles in seconds.
+        </h2>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Exreim separates personal card activity from verified corporate expenses using calendar context and deterministic company policy guardrails—issuing provisional bank credit immediately with a 48-hour audit window.
+        </p>
+
+        <div class="pt-3 border-t border-slate-100 space-y-2 text-xs text-slate-600">
+          <div class="flex items-center gap-2">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+            <span><strong class="text-slate-900">100% Privacy Boundary:</strong> Personal charges never reach company ledgers.</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+            <span><strong class="text-slate-900">Deterministic Policy Code:</strong> AI classifies; Python enforces caps.</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+            <span><strong class="text-slate-900">48h Audit Protection:</strong> Instant liquidity with automatic clawback safety.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- One-Click Employee Directory Login -->
+      <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">One-Click Employee Sign In</h3>
+          <span class="text-[11px] font-mono text-slate-400">PW: 123</span>
+        </div>
+        <div class="space-y-2">
+          {% for email, u in users.items() %}
+          <a href="/quick-login/{{ email }}"
+            class="flex items-center justify-between p-3 rounded-lg bg-slate-50 hover:bg-slate-900 hover:text-white border border-slate-200 transition group">
+            <div>
+              <p class="text-xs font-semibold">{{ u.name }}</p>
+              <p class="text-[11px] text-slate-500 group-hover:text-slate-300">{{ u.role }} • {{ email }}</p>
+            </div>
+            <span class="text-xs font-semibold text-emerald-700 group-hover:text-emerald-400">Enter →</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Login / Register Card -->
+    <div class="lg:col-span-7 bg-white border border-slate-200/90 rounded-xl p-6 sm:p-8 shadow-xs">
+      <div class="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold mb-6 border border-slate-200/80">
+        <button id="tab-login" onclick="switchAuthTab('login')"
+          class="flex-1 py-2 rounded-md transition {{ 'bg-white text-slate-900 shadow-xs' if active_tab != 'register' else 'text-slate-600 hover:text-slate-900' }}">
+          Employee Sign In
+        </button>
+        <button id="tab-register" onclick="switchAuthTab('register')"
+          class="flex-1 py-2 rounded-md transition {{ 'bg-white text-slate-900 shadow-xs' if active_tab == 'register' else 'text-slate-600 hover:text-slate-900' }}">
+          Provision New @exreim.com Card
+        </button>
+      </div>
+
+      {% if error %}
+      <div class="mb-5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
+        {{ error }}
+      </div>
+      {% endif %}
+
+      <!-- Sign In Form -->
+      <form id="form-login" action="/login" method="POST" class="space-y-4 {{ 'hidden' if active_tab == 'register' else '' }}">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Corporate Email (@exreim.com)</label>
+          <input type="email" name="email" value="alex@exreim.com" required
+            class="w-full rounded-lg bg-slate-50 border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-slate-900" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
+          <input type="password" name="password" value="123" required
+            class="w-full rounded-lg bg-slate-50 border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-slate-900" />
+        </div>
+        <button type="submit"
+          class="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm shadow-xs transition">
+          Access The Exreim Bank
+        </button>
+      </form>
+
+      <!-- Register Form -->
+      <form id="form-register" action="/register" method="POST" class="space-y-4 {{ '' if active_tab == 'register' else 'hidden' }}">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Full Name</label>
+            <input type="text" name="name" placeholder="Taylor Brooks" required
+              class="w-full rounded-lg bg-slate-50 border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-900" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Department / Role</label>
+            <input type="text" name="role" placeholder="Solutions Architect"
+              class="w-full rounded-lg bg-slate-50 border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-900" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Corporate Email (must end with @exreim.com)</label>
+          <input type="email" name="email" placeholder="taylor@exreim.com" required
+            class="w-full rounded-lg bg-slate-50 border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-900" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
+            <input type="password" name="password" placeholder="Create password" required
+              class="w-full rounded-lg bg-slate-50 border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-900" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Default Calendar Event</label>
+            <input type="text" name="calendar_event" value="Client Strategy Dinner — 7:00 PM"
+              class="w-full rounded-lg bg-slate-50 border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-900" />
+          </div>
+        </div>
+        <button type="submit"
+          class="w-full py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold text-sm shadow-xs transition">
+          Create Corporate Account & Issue Card
+        </button>
+      </form>
+    </div>
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
+    The Exreim Bank • Connected Treasury Partner: <strong class="text-slate-800">The Bursement Company</strong>
+  </footer>
+
+  <script>
+    function switchAuthTab(tab) {
+      const isLogin = tab === 'login';
+      document.getElementById('form-login').classList.toggle('hidden', !isLogin);
+      document.getElementById('form-register').classList.toggle('hidden', isLogin);
+      document.getElementById('tab-login').className = isLogin
+        ? 'flex-1 py-2 rounded-md transition bg-white text-slate-900 shadow-xs'
+        : 'flex-1 py-2 rounded-md transition text-slate-600 hover:text-slate-900';
+      document.getElementById('tab-register').className = !isLogin
+        ? 'flex-1 py-2 rounded-md transition bg-white text-slate-900 shadow-xs'
+        : 'flex-1 py-2 rounded-md transition text-slate-600 hover:text-slate-900';
+    }
+  </script>
+</body>
+</html>

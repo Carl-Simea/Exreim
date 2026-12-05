@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Bursement Company — Corporate Expense & Treasury Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen font-sans antialiased">
+  <!-- Executive Institutional Header (Deep Navy + Emerald) -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-20 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div class="w-9 h-9 rounded-lg bg-emerald-600 text-white font-bold flex items-center justify-center text-lg tracking-tight shadow-inner">B</div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-semibold text-base sm:text-lg tracking-tight text-white">The Bursement Company</h1>
+            <span class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-slate-800 text-emerald-400 border border-slate-700">
+              Treasury & Expense
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">Powered by Exreim • Verified @exreim.com Corporate Directory</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <nav class="flex bg-slate-800/90 p-1 rounded-lg text-xs font-medium border border-slate-700/80">
+          <button id="comp-tab-audit" onclick="switchCompanyView('audit')" class="px-3.5 py-1.5 rounded-md bg-white text-slate-900 font-semibold shadow-sm transition">
+            Expense Analytics & Audit
+          </button>
+          <button id="comp-tab-rules" onclick="switchCompanyView('rules')" class="px-3.5 py-1.5 rounded-md text-slate-300 hover:text-white transition">
+            Finance Policy & Rules
+          </button>
+        </nav>
+        <a href="/login" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+          ← Employee Bank
+        </a>
+        <button onclick="simulate48HoursElapsed()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition">
+          Settle 48h Window
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-7">
+    <!-- =================================================================== -->
+    <!-- PAGE 1: EXECUTIVE DASHBOARD (GENRE + EMPLOYEE) & EXPENSE REPORT     -->
+    <!-- =================================================================== -->
+    <div id="comp-view-audit" class="space-y-6">
+      <!-- Top Filter Bar & KPI Strip -->
+      <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3.5">
+          <div class="w-11 h-11 rounded-lg bg-slate-900 text-white flex items-center justify-center font-semibold text-sm tracking-wider">BC</div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h2 class="font-semibold text-base text-slate-900">Corporate Spend Overview</h2>
+              <select id="employee-filter" onchange="fetchCompanyState()" class="rounded-lg bg-slate-50 border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-800 focus:outline-none focus:border-slate-900">
+                <option value="ALL">All Employees (@exreim.com)</option>
+                {% for email, u in users.items() %}
+                <option value="{{ email }}">{{ u.name }} ({{ email }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">
+              Baseline Auto-Approval Cap: <span id="header-limit" class="text-slate-800 font-semibold">$250</span> • Personal charges remain encrypted & private
+              <span id="unlimited-banner" class="hidden ml-2 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px]"></span>
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-6 text-right border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100 w-full sm:w-auto">
+          <div>
+            <p class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Total Reimbursed</p>
+            <p id="comp-total-spend" class="text-xl font-bold text-slate-900 tabular-nums mt-0.5">$0.00</p>
+          </div>
+          <div>
+            <p class="text-[11px] font-medium uppercase tracking-wider text-slate-400">In 48h Audit</p>
+            <p id="comp-provisional" class="text-xl font-bold text-amber-600 tabular-nums mt-0.5">$0.00</p>
+          </div>
+          <div>
+            <p class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Finalized Settled</p>
+            <p id="comp-finalized" class="text-xl font-bold text-emerald-700 tabular-nums mt-0.5">$0.00</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ANALYTICS DASHBOARD: EXPENSE BY GENRE (CATEGORY) & EXPENSE BY EMPLOYEE -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Card 1: Expense Breakdown by Genre / Category -->
+        <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <h3 class="font-semibold text-sm text-slate-900">Spend by Expense Genre</h3>
+              <span class="text-[11px] font-medium text-slate-400">Auto-Categorized</span>
+            </div>
+            <p class="text-xs text-slate-500 mb-4">Distribution across verified corporate expense categories.</p>
+            <div id="genre-breakdown-list" class="space-y-3.5"></div>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between text-xs text-slate-500">
+            <span>Policy Rule: Alcohol & personal items stripped before settlement</span>
+            <span class="font-medium text-slate-700">Live Ledger</span>
+          </div>
+        </div>
+
+        <!-- Card 2: Expense Breakdown by Employee -->
+        <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <h3 class="font-semibold text-sm text-slate-900">Spend by Employee</h3>
+              <span class="text-[11px] font-medium text-slate-400">@exreim.com Directory</span>
+            </div>
+            <p class="text-xs text-slate-500 mb-4">Reimbursed total, transaction count, and active policy cap per employee.</p>
+            <div id="employee-breakdown-list" class="space-y-3"></div>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between text-xs text-slate-500">
+            <span>Click an employee row to filter the report below</span>
+            <button onclick="resetEmployeeFilter()" class="font-semibold text-slate-800 hover:underline">Show All</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 48-HOUR AUDIT & APPROVAL QUEUE -->
+      <div class="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-xs">
+        <div class="px-5 py-4 border-b border-slate-200 bg-slate-50/60 flex justify-between items-center">
+          <div>
+            <h3 class="font-semibold text-sm text-slate-900">48-Hour Audit & Clawback Queue</h3>
+            <p class="text-xs text-slate-500">Provisional credits auto-finalize after 48h unless denied here (triggers instant bank reversal).</p>
+          </div>
+        </div>
+        <div id="company-feed" class="divide-y divide-slate-200"></div>
+      </div>
+
+      <!-- STRUCTURED COMPANY EXPENSE REPORT: PLACE NAME - AMOUNT - ITEMS - EVENT - CLIENT NAME -->
+      <div class="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-xs">
+        <div class="px-5 py-4 border-b border-slate-200 bg-slate-50/60 flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <span class="text-[10px] uppercase tracking-wider font-bold text-slate-500">Auto-Compiled General Ledger</span>
+            <h3 class="font-semibold text-base text-slate-900">The Bursement Company — Expense Report</h3>
+            <p class="text-xs text-slate-500">Place Name • Amount • Items • Event • Client Name (Personal charges excluded automatically)</p>
+          </div>
+          <button onclick="exportCompanyCSV()" class="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition">
+            Export Ledger CSV
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-100/80 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3">Place Name</th>
+                <th class="px-4 py-3">Amount</th>
+                <th class="px-4 py-3">Items</th>
+                <th class="px-4 py-3">Event</th>
+                <th class="px-4 py-3">Client Name</th>
+                <th class="px-4 py-3">Employee</th>
+                <th class="px-4 py-3">Status</th>
+              </tr>
+            </thead>
+            <tbody id="company-report-tbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- PAGE 2: DEDICATED COMPANY FINANCE RULES + INDIVIDUAL OVERRIDES      -->
+    <!-- =================================================================== -->
+    <div id="comp-view-rules" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="space-y-6">
+        <div class="bg-white border border-slate-200/90 rounded-xl p-6 space-y-5 shadow-xs">
+          <div>
+            <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-700">Policy-to-Code Engine</span>
+            <h2 class="font-semibold text-lg text-slate-900 mt-0.5">Baseline Corporate Finance Rules</h2>
+            <p class="text-xs text-slate-500 mt-1">Default rules for all employees unless an individual Unlimited Cap override is added below.</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1.5">Natural Language Policy (Supports Individual Overrides)</label>
+            <textarea id="policy-input" rows="3" class="w-full rounded-lg bg-slate-50 border border-slate-300 p-3 text-xs text-slate-900 focus:outline-none focus:border-slate-900">Meals capped at $75/day, no alcohol, auto-approve instant credit up to $250. Give Alex unlimited cap on Sat and Sun this week.</textarea>
+            <button onclick="compilePlainEnglishRules()" class="mt-2.5 w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+              Compile Policy & Employee Override to Code
+            </button>
+          </div>
+
+          <div class="space-y-3 pt-3 border-t border-slate-200 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-700 font-medium">1. Baseline Daily Meal Cap ($)</span>
+              <input id="rule-meal-cap" type="number" value="75" onchange="updateRulesFromInputs()" class="w-24 rounded-lg bg-slate-50 border border-slate-300 px-2.5 py-1.5 text-right font-mono text-slate-900" />
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-700 font-medium">2. Baseline Instant Credit Limit ($)</span>
+              <input id="rule-auto-limit" type="number" value="250" onchange="updateRulesFromInputs()" class="w-24 rounded-lg bg-slate-50 border border-slate-300 px-2.5 py-1.5 text-right font-mono text-slate-900" />
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-700 font-medium">3. Require Receipt Above ($)</span>
+              <input id="rule-receipt-over" type="number" value="25" onchange="updateRulesFromInputs()" class="w-24 rounded-lg bg-slate-50 border border-slate-300 px-2.5 py-1.5 text-right font-mono text-slate-900" />
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-700 font-medium">4. Auto-Finalize Audit Window (Hours)</span>
+              <input id="rule-audit-hours" type="number" value="48" onchange="updateRulesFromInputs()" class="w-24 rounded-lg bg-slate-50 border border-slate-300 px-2.5 py-1.5 text-right font-mono text-slate-900" />
+            </div>
+            <div class="flex items-center justify-between pt-1">
+              <span class="text-slate-700 font-medium">5. Strip Alcohol / Banned Receipt Line Items</span>
+              <input id="rule-no-alcohol" type="checkbox" checked onchange="updateRulesFromInputs()" class="accent-slate-900 w-4 h-4" />
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-700 font-medium">6. Require Calendar Event on Weekends</span>
+              <input id="rule-weekend-cal" type="checkbox" checked onchange="updateRulesFromInputs()" class="accent-slate-900 w-4 h-4" />
+            </div>
+          </div>
+        </div>
+
+        <!-- INDIVIDUAL EMPLOYEE UNLIMITED CAP SCHEDULER -->
+        <div class="bg-white border border-emerald-200 rounded-xl p-6 space-y-4 shadow-xs">
+          <div>
+            <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-700">Individual Employee Override</span>
+            <h3 class="font-semibold text-base text-slate-900">Assign Unlimited Cap for Specific Week & Days</h3>
+            <p class="text-xs text-slate-500 mt-1">Applies <strong>only to the selected employee</strong> (unless "All Employees" is explicitly chosen).</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="block text-slate-600 font-medium mb-1">Select Employee (Individual)</label>
+              <select id="uc-employee" class="w-full rounded-lg bg-slate-50 border border-slate-300 px-2.5 py-2 text-slate-900">
+                {% for email, u in users.items() %}
+                <option value="{{ email }}">{{ u.name }} ({{ email }})</option>
+                {% endfor %}
+                <option value="ALL">All Employees (@exreim.com) — Company-Wide</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-600 font-medium mb-1">Reason / Travel Label</label>
+              <input id="uc-label" type="text" value="Client Travel / Conference" class="w-full rounded-lg bg-slate-50 border border-slate-300 px-2.5 py-2 text-slate-900" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="block text-slate-600 font-medium mb-1">Week Start Date</label>
+              <input id="uc-start" type="date" value="2026-12-05" class="w-full rounded-lg bg-slate-50 border border-slate-300 px-2.5 py-1.5 text-slate-900" />
+            </div>
+            <div>
+              <label class="block text-slate-600 font-medium mb-1">Week End Date</label>
+              <input id="uc-end" type="date" value="2026-12-11" class="w-full rounded-lg bg-slate-50 border border-slate-300 px-2.5 py-1.5 text-slate-900" />
+            </div>
+          </div>
+
+          <div class="text-xs">
+            <label class="block text-slate-600 font-medium mb-1.5">Active Days of Week</label>
+            <div id="uc-days-container" class="flex flex-wrap gap-1.5">
+              {% for day in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] %}
+              <button type="button" data-day="{{ day }}" onclick="toggleDayPill('{{ day }}')"
+                class="day-pill px-2.5 py-1 rounded-md border text-xs font-semibold transition bg-slate-50 border-slate-300 text-slate-600">
+                {{ day }}
+              </button>
+              {% endfor %}
+            </div>
+          </div>
+
+          <button type="button" onclick="addUnlimitedOverride()" class="w-full py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold text-xs shadow-xs transition">
+            + Apply Unlimited Cap to Selected Employee
+          </button>
+
+          <div class="pt-3 border-t border-slate-200 space-y-2">
+            <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Active Unlimited Cap Overrides</p>
+            <div id="active-overrides-list" class="space-y-2 text-xs"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Live Compiled Guardrail Code Spec -->
+      <div class="space-y-6">
+        <div class="bg-white border border-slate-200/90 rounded-xl p-6 space-y-3 shadow-xs">
+          <div class="flex items-center justify-between">
+            <h3 class="font-semibold text-sm text-slate-900">Compiled Deterministic Rule Spec</h3>
+            <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-mono font-semibold">ai_can_move_money: false</span>
+          </div>
+          <p class="text-xs text-slate-500">Executed line-by-line in Python before any provisional credit is written to The Exreim Bank:</p>
+          <pre id="compiled-json" class="bg-slate-900 text-slate-100 rounded-lg p-4 text-xs font-mono overflow-x-auto"></pre>
+        </div>
+
+        <div class="bg-white border border-slate-200/90 rounded-xl p-6 space-y-2.5 text-xs shadow-xs">
+          <h3 class="font-semibold text-sm text-slate-900">Deterministic Execution Order</h3>
+          <ol class="list-decimal list-inside space-y-2 text-slate-600">
+            <li><strong class="text-slate-900">Domain & Privacy Filter:</strong> Verifies <code class="text-slate-800 bg-slate-100 px-1 rounded">@exreim.com</code> employee; blocks personal charges.</li>
+            <li><strong class="text-slate-900">Receipt Line-Item Stripper:</strong> Deducts banned items (<code class="text-rose-700 bg-rose-50 px-1 rounded">alcohol, beer, wine</code>) even during Unlimited Cap windows.</li>
+            <li><strong class="text-slate-900">Individual Unlimited Cap Lookup:</strong> Checks if <code class="text-emerald-700 bg-emerald-50 px-1 rounded">txn.userEmail</code> has an active override for today's date and day of week.</li>
+            <li><strong class="text-slate-900">Baseline Cap & Limit Check:</strong> Enforces $75 meal cap and $250 instant limit for anyone without an active override.</li>
+            <li><strong class="text-slate-900">48-Hour Audit Timer:</strong> Releases provisional credit immediately; auto-finalizes at 48h unless denied.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="toast" class="fixed bottom-5 right-5 hidden bg-slate-900 text-white font-medium text-xs px-4 py-3 rounded-lg shadow-lg border border-slate-700"></div>
+
+  <script>
+    let selectedDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let latestCompanyState = null;
+
+    function switchCompanyView(view) {
+      document.getElementById('comp-view-audit').classList.toggle('hidden', view !== 'audit');
+      document.getElementById('comp-view-rules').classList.toggle('hidden', view !== 'rules');
+      document.getElementById('comp-tab-audit').className = view === 'audit'
+        ? 'px-3.5 py-1.5 rounded-md bg-white text-slate-900 font-semibold shadow-sm transition'
+        : 'px-3.5 py-1.5 rounded-md text-slate-300 hover:text-white transition';
+      document.getElementById('comp-tab-rules').className = view === 'rules'
+        ? 'px-3.5 py-1.5 rounded-md bg-white text-slate-900 font-semibold shadow-sm transition'
+        : 'px-3.5 py-1.5 rounded-md text-slate-300 hover:text-white transition';
+    }
+
+    function resetEmployeeFilter() {
+      document.getElementById('employee-filter').value = 'ALL';
+      fetchCompanyState();
+    }
+
+    function filterByEmployee(email) {
+      document.getElementById('employee-filter').value = email;
+      fetchCompanyState();
+    }
+
+    function toggleDayPill(day) {
+      if (selectedDays.includes(day)) {
+        selectedDays = selectedDays.filter(d => d !== day);
+      } else {
+        selectedDays.push(day);
+      }
+      renderDayPills();
+    }
+
+    function renderDayPills() {
+      document.querySelectorAll('.day-pill').forEach(btn => {
+        const day = btn.getAttribute('data-day');
+        const active = selectedDays.includes(day);
+        btn.className = active
+          ? 'day-pill px-2.5 py-1 rounded-md border text-xs font-semibold transition bg-emerald-50 border-emerald-600 text-emerald-800'
+          : 'day-pill px-2.5 py-1 rounded-md border text-xs font-semibold transition bg-slate-50 border-slate-300 text-slate-600';
+      });
+    }
+
+    async function fetchCompanyState() {
+      const res = await fetch('/api/company/state');
+      latestCompanyState = await res.json();
+      renderCompany(latestCompanyState);
+    }
+
+    async function addUnlimitedOverride() {
+      const empEmail = document.getElementById('uc-employee').value;
+      const payload = {
+        employeeEmail: empEmail,
+        daysOfWeek: selectedDays,
+        weekStart: document.getElementById('uc-start').value,
+        weekEnd: document.getElementById('uc-end').value,
+        label: document.getElementById('uc-label').value || 'Individual Unlimited Cap'
+      };
+      await fetch('/api/company/unlimited-overrides', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      showToast(empEmail === 'ALL'
+        ? 'Company-wide Unlimited Cap activated.'
+        : `Unlimited Cap applied ONLY to ${empEmail}.`);
+      fetchCompanyState();
+    }
+
+    async function removeUnlimitedOverride(ovId) {
+      await fetch(`/api/company/unlimited-overrides/${ovId}`, { method: 'DELETE' });
+      showToast('Unlimited Cap override removed.');
+      fetchCompanyState();
+    }
+
+    async function compilePlainEnglishRules() {
+      const text = document.getElementById('policy-input').value.toLowerCase();
+      const mealMatch = text.match(/meal[s]?\s*(?:capped at|limit|under)?\s*\$?(\d+)/);
+      const autoMatch = text.match(/(?:up to|limit|under)\s*\$?(\d+)/);
+      const receiptMatch = text.match(/receipt[s]?\s*(?:over|above)\s*\$?(\d+)/);
+      const noAlcohol = text.includes('no alcohol') || text.includes('ban alcohol');
+      const unlimitedRequested = text.includes('unlimited');
+
+      const basePayload = {
+        dailyMealCap: mealMatch ? Number(mealMatch[1]) : Number(document.getElementById('rule-meal-cap').value),
+        autoPayoutLimit: autoMatch ? Number(autoMatch[1]) : Number(document.getElementById('rule-auto-limit').value),
+        receiptRequiredOver: receiptMatch ? Number(receiptMatch[1]) : Number(document.getElementById('rule-receipt-over').value),
+        auditWindowHours: Number(document.getElementById('rule-audit-hours').value) || 48,
+        noAlcohol,
+        requireCalendarWeekend: document.getElementById('rule-weekend-cal').checked
+      };
+
+      await fetch('/api/company/rules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(basePayload)
+      });
+
+      if (unlimitedRequested) {
+        let targetEmp = document.getElementById('uc-employee').value;
+        if (text.includes('alex')) targetEmp = 'alex@exreim.com';
+        else if (text.includes('jordan')) targetEmp = 'jordan@exreim.com';
+        else if (text.includes('maya')) targetEmp = 'maya@exreim.com';
+        else if (text.includes('all employees') || text.includes('everyone')) targetEmp = 'ALL';
+
+        const dayMap = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
+        const mentionedDays = Object.entries(dayMap)
+          .filter(([k]) => text.includes(k))
+          .map(([, v]) => v);
+        if (mentionedDays.length > 0) {
+          selectedDays = mentionedDays;
+          renderDayPills();
+        }
+
+        await fetch('/api/company/unlimited-overrides', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            employeeEmail: targetEmp,
+            daysOfWeek: selectedDays,
+            weekStart: document.getElementById('uc-start').value,
+            weekEnd: document.getElementById('uc-end').value,
+            label: document.getElementById('uc-label').value || 'Compiled Policy Override'
+          })
+        });
+      }
+
+      showToast('Policy & individual overrides compiled into deterministic code.');
+      fetchCompanyState();
+    }
+
+    async function updateRulesFromInputs() {
+      const payload = {
+        dailyMealCap: Number(document.getElementById('rule-meal-cap').value) || 75,
+        autoPayoutLimit: Number(document.getElementById('rule-auto-limit').value) || 250,
+        receiptRequiredOver: Number(document.getElementById('rule-receipt-over').value) || 25,
+        auditWindowHours: Number(document.getElementById('rule-audit-hours').value) || 48,
+        noAlcohol: document.getElementById('rule-no-alcohol').checked,
+        requireCalendarWeekend: document.getElementById('rule-weekend-cal').checked
+      };
+      await fetch('/api/company/rules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      fetchCompanyState();
+    }
+
+    async function decideTransaction(id, action) {
+      await fetch(`/api/company/transactions/${id}/${action}`, { method: 'POST' });
+      showToast(action === 'approve'
+        ? 'Approved & finalized in corporate ledger.'
+        : 'Denied — provisional credit reversed on The Exreim Bank.');
+      fetchCompanyState();
+    }
+
+    async function simulate48HoursElapsed() {
+      const res = await fetch('/api/company/fast-forward-48h', { method: 'POST' });
+      const data = await res.json();
+      showToast(data.finalized_count > 0
+        ? `48h window settled: ${data.finalized_count} provisional credit(s) finalized.`
+        : 'No provisional items waiting.');
+      fetchCompanyState();
+    }
+
+    function renderCompany(state) {
+      document.getElementById('rule-meal-cap').value = state.rules.dailyMealCap;
+      document.getElementById('rule-auto-limit').value = state.rules.autoPayoutLimit;
+      document.getElementById('rule-receipt-over').value = state.rules.receiptRequiredOver;
+      document.getElementById('rule-audit-hours').value = state.rules.auditWindowHours;
+      document.getElementById('rule-no-alcohol').checked = state.rules.noAlcohol;
+      document.getElementById('rule-weekend-cal').checked = state.rules.requireCalendarWeekend;
+      document.getElementById('header-limit').textContent = `$${state.rules.autoPayoutLimit}`;
+
+      const overrides = state.rules.unlimitedOverrides || [];
+      const banner = document.getElementById('unlimited-banner');
+      if (overrides.length > 0) {
+        const names = overrides.map(o => o.employeeEmail === 'ALL' ? 'All Employees' : o.employeeName).join(', ');
+        banner.textContent = `★ Unlimited Cap Active: ${names}`;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+
+      const ovList = document.getElementById('active-overrides-list');
+      if (overrides.length === 0) {
+        ovList.innerHTML = `<div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-slate-500">No individual overrides active. Everyone is on baseline limits ($${state.rules.dailyMealCap} meal / $${state.rules.autoPayoutLimit} instant).</div>`;
+      } else {
+        ovList.innerHTML = overrides.map(ov => `
+          <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+            <div>
+              <p class="font-semibold text-emerald-900">${ov.employeeName} <span class="font-normal text-emerald-700">(${ov.employeeEmail})</span></p>
+              <p class="text-[11px] text-emerald-800">${ov.label} • ${ov.weekStart} to ${ov.weekEnd}</p>
+              <p class="text-[11px] text-emerald-700">Days: ${ov.daysOfWeek.join(', ')}</p>
+            </div>
+            <button onclick="removeUnlimitedOverride('${ov.id}')" class="px-2.5 py-1 rounded bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 text-[11px] font-semibold">
+              Remove
+            </button>
+          </div>
+        `).join('');
+      }
+
+      const select = document.getElementById('employee-filter');
+      const ucSelect = document.getElementById('uc-employee');
+      const currentFilter = select.value;
+      const currentUcEmp = ucSelect.value;
+
+      const filterOptions = [`<option value="ALL">All Employees (@exreim.com)</option>`];
+      const ucOptions = [];
+      Object.entries(state.users).forEach(([email, u]) => {
+        filterOptions.push(`<option value="${email}">${u.name} (${email})</option>`);
+        ucOptions.push(`<option value="${email}">${u.name} (${email})</option>`);
+      });
+      ucOptions.push(`<option value="ALL">All Employees (@exreim.com) — Company-Wide</option>`);
+
+      select.innerHTML = filterOptions.join('');
+      select.value = state.users[currentFilter] ? currentFilter : 'ALL';
+
+      ucSelect.innerHTML = ucOptions.join('');
+      if (currentUcEmp && (currentUcEmp === 'ALL' || state.users[currentUcEmp])) {
+        ucSelect.value = currentUcEmp;
+      }
+
+      document.getElementById('compiled-json').textContent = JSON.stringify({
+        company: "The Bursement Company",
+        allowed_domain: state.rules.allowedDomain,
+        ai_can_move_money: false,
+        baseline_daily_meal_cap_usd: state.rules.dailyMealCap,
+        baseline_instant_limit_usd: state.rules.autoPayoutLimit,
+        banned_categories: state.rules.noAlcohol ? ["alcohol", "beer", "wine", "liquor"] : [],
+        individual_unlimited_overrides: overrides,
+        auto_finalize_after_hours: state.rules.auditWindowHours
+      }, null, 2);
+
+      const selectedUser = select.value;
+      const visibleTxns = selectedUser === 'ALL'
+        ? state.transactions
+        : state.transactions.filter(t => t.userEmail === selectedUser);
+
+      let provisional = 0;
+      let finalized = 0;
+      visibleTxns.forEach(t => {
+        if (t.settlementStatus === 'PROVISIONAL_CREDIT') provisional += t.eligibleAmount;
+        if (t.settlementStatus === 'FINALIZED') finalized += t.eligibleAmount;
+      });
+
+      const totalReimbursed = provisional + finalized;
+      document.getElementById('comp-total-spend').textContent = `$${totalReimbursed.toFixed(2)}`;
+      document.getElementById('comp-provisional').textContent = `$${provisional.toFixed(2)}`;
+      document.getElementById('comp-finalized').textContent = `$${finalized.toFixed(2)}`;
+
+      // =========================================================================
+      // DASHBOARD CARD 1: EXPENSE BREAKDOWN BY GENRE / CATEGORY
+      // =========================================================================
+      const genreColors = {
+        "Client Dining & Meals": "bg-slate-900",
+        "Office & Hardware": "bg-emerald-600",
+        "Travel & Transit": "bg-sky-600"
+      };
+      const genreTotals = {
+        "Client Dining & Meals": 0,
+        "Office & Hardware": 0,
+        "Travel & Transit": 0
+      };
+      visibleTxns.forEach(t => {
+        if (t.settlementStatus !== 'DENIED') {
+          const cat = t.category || "Office & Hardware";
+          genreTotals[cat] = (genreTotals[cat] || 0) + t.eligibleAmount;
+        }
+      });
+
+      const genreGrandTotal = Object.values(genreTotals).reduce((a, b) => a + b, 0) || 1;
+      document.getElementById('genre-breakdown-list').innerHTML = Object.entries(genreTotals).map(([genre, amt]) => {
+        const pct = Math.round((amt / genreGrandTotal) * 100);
+        const barColor = genreColors[genre] || "bg-slate-700";
+        return `
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-medium text-slate-800">${genre}</span>
+              <span class="font-mono font-semibold text-slate-900">$${amt.toFixed(2)} <span class="text-slate-400 font-normal">(${pct}%)</span></span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div class="${barColor} h-2 rounded-full transition-all duration-300" style="width: ${amt > 0 ? Math.max(pct, 4) : 0}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // =========================================================================
+      // DASHBOARD CARD 2: EXPENSE BREAKDOWN BY EMPLOYEE
+      // =========================================================================
+      const empStats = {};
+      Object.entries(state.users).forEach(([email, u]) => {
+        empStats[email] = { name: u.name, role: u.role, total: 0, count: 0 };
+      });
+      state.transactions.forEach(t => {
+        if (t.settlementStatus !== 'DENIED' && empStats[t.userEmail]) {
+          empStats[t.userEmail].total += t.eligibleAmount;
+          empStats[t.userEmail].count += 1;
+        }
+      });
+
+      document.getElementById('employee-breakdown-list').innerHTML = Object.entries(empStats).map(([email, st]) => {
+        const hasUnlimited = overrides.some(o => o.employeeEmail === email || o.employeeEmail === 'ALL');
+        const isSelected = selectedUser === email;
+        return `
+          <div onclick="filterByEmployee('${email}')"
+            class="p-2.5 rounded-lg border cursor-pointer transition flex items-center justify-between ${isSelected ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50/80 hover:bg-slate-100 border-slate-200/80 text-slate-900'}">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-semibold text-xs">${st.name}</span>
+                ${hasUnlimited ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${isSelected ? 'bg-emerald-500 text-slate-950' : 'bg-emerald-100 text-emerald-800'}">Unlimited Cap</span>` : ''}
+              </div>
+              <p class="text-[11px] ${isSelected ? 'text-slate-300' : 'text-slate-500'}">${st.role} • ${st.count} expense(s)</p>
+            </div>
+            <div class="text-right font-mono">
+              <p class="text-xs font-bold">$${st.total.toFixed(2)}</p>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // =========================================================================
+      // 48-HOUR AUDIT QUEUE
+      // =========================================================================
+      const feed = document.getElementById('company-feed');
+      if (visibleTxns.length === 0) {
+        feed.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">No work expenses submitted for this filter yet.</div>`;
+      } else {
+        feed.innerHTML = visibleTxns.map(t => {
+          const isActionable = t.settlementStatus === 'PROVISIONAL_CREDIT' || t.settlementStatus === 'PENDING_APPROVAL';
+          let statusTag = '';
+          if (t.settlementStatus === 'PROVISIONAL_CREDIT') {
+            statusTag = `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">Provisional Paid • ${t.hoursRemaining}h left</span>`;
+          } else if (t.settlementStatus === 'PENDING_APPROVAL') {
+            statusTag = `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-300">Over $${state.rules.autoPayoutLimit} Limit • Sign-Off Required</span>`;
+          } else if (t.settlementStatus === 'FINALIZED') {
+            statusTag = `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">Finalized</span>`;
+          } else if (t.settlementStatus === 'DENIED') {
+            statusTag = `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">Denied & Clawed Back</span>`;
+          }
+
+          return `
+            <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 transition">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-800">${t.employeeName}</span>
+                  <span class="font-semibold text-slate-900">${t.merchantClean}</span>
+                  <span class="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-medium text-slate-600">${t.category || 'Expense'}</span>
+                  ${statusTag}
+                </div>
+                <p class="text-xs text-slate-600">${t.reason}</p>
+                <div class="flex flex-wrap gap-3 text-[11px] text-slate-500">
+                  <span>Event: <strong class="text-slate-700">${t.calendarEvent || 'Employee Flagged'}</strong></span>
+                  <span>Client: <strong class="text-slate-900">${t.clientName || 'Internal Operations'}</strong></span>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2.5 self-end sm:self-center">
+                <div class="text-right mr-2 font-mono">
+                  <p class="text-sm font-bold text-slate-900">$${t.eligibleAmount.toFixed(2)}</p>
+                  <p class="text-[11px] text-slate-400">of $${t.amount.toFixed(2)} swiped</p>
+                </div>
+                ${isActionable ? `
+                  <button onclick="decideTransaction('${t.id}', 'approve')" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold shadow-xs">
+                    Approve
+                  </button>
+                  <button onclick="decideTransaction('${t.id}', 'deny')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 text-xs font-semibold">
+                    Deny
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // =========================================================================
+      // STRUCTURED REPORT TABLE (PLACE NAME - AMOUNT - ITEMS - EVENT - CLIENT)
+      // =========================================================================
+      const tbody = document.getElementById('company-report-tbody');
+      if (visibleTxns.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">No expense report entries yet.</td></tr>`;
+      } else {
+        tbody.innerHTML = visibleTxns.map(t => {
+          const itemsText = t.receipt
+            ? t.receipt.items.map(i => `${i.name} ($${Number(i.price).toFixed(2)})${i.banned ? ' [EXCLUDED]' : ''}`).join(', ')
+            : (t.itemsSummary || `${t.merchantClean} Purchase`);
+
+          let statusBadge = `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">Provisional</span>`;
+          if (t.settlementStatus === 'FINALIZED') {
+            statusBadge = `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">Finalized</span>`;
+          } else if (t.settlementStatus === 'PENDING_APPROVAL') {
+            statusBadge = `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-300">Pending Sign-Off</span>`;
+          } else if (t.settlementStatus === 'DENIED') {
+            statusBadge = `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">Denied</span>`;
+          }
+
+          return `
+            <tr class="hover:bg-slate-50 transition">
+              <td class="px-4 py-3.5 font-semibold text-slate-900">
+                ${t.merchantClean}
+                <div class="text-[11px] font-normal text-slate-400">${t.id} • ${t.timestamp}</div>
+              </td>
+              <td class="px-4 py-3.5 font-mono">
+                <div class="font-bold text-slate-900">$${t.eligibleAmount.toFixed(2)}</div>
+                <div class="text-[11px] text-slate-400">Swiped: $${t.amount.toFixed(2)}</div>
+              </td>
+              <td class="px-4 py-3.5 text-slate-700 max-w-xs">${itemsText}</td>
+              <td class="px-4 py-3.5 text-slate-700">${t.calendarEvent || 'Employee Flagged'}</td>
+              <td class="px-4 py-3.5 font-semibold text-slate-900">${t.clientName || 'Internal Operations'}</td>
+              <td class="px-4 py-3.5 text-slate-700">${t.employeeName}</td>
+              <td class="px-4 py-3.5">${statusBadge}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    function exportCompanyCSV() {
+      if (!latestCompanyState) return;
+      const selectedUser = document.getElementById('employee-filter').value;
+      const rowsData = selectedUser === 'ALL'
+        ? latestCompanyState.transactions
+        : latestCompanyState.transactions.filter(t => t.userEmail === selectedUser);
+
+      const csvRows = [['Place Name', 'Genre', 'Reimbursed Amount', 'Swiped Amount', 'Items', 'Event', 'Client Name', 'Employee', 'Status']];
+      rowsData.forEach(t => {
+        const itemsText = t.receipt
+          ? t.receipt.items.map(i => `${i.name} ($${Number(i.price).toFixed(2)})`).join('; ')
+          : (t.itemsSummary || t.merchantClean);
+        csvRows.push([
+          `"${t.merchantClean}"`,
+          `"${t.category || 'Expense'}"`,
+          t.eligibleAmount.toFixed(2),
+          t.amount.toFixed(2),
+          `"${itemsText}"`,
+          `"${t.calendarEvent || 'Employee Flagged'}"`,
+          `"${t.clientName || 'Internal Operations'}"`,
+          `"${t.employeeName}"`,
+          t.settlementStatus
+        ]);
+      });
+
+      const csv = csvRows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `bursement_company_report_${selectedUser === 'ALL' ? 'all' : selectedUser.split('@')[0]}.csv`;
+      a.click();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    renderDayPills();
+    fetchCompanyState();
+    setInterval(fetchCompanyState, 2000);
+  </script>
+</body>
+</html>
