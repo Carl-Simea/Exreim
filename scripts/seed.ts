@@ -297,15 +297,6 @@ for (const emp of employees) {
 transactions.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 transactions.forEach((t, i) => (t.id = `txn_${String(i + 1).padStart(4, "0")}`));
 
-// Placeholder policy so the app works before lib/policy lands. lib/policy owns the real shape.
-const policy = {
-  companyId: company.id,
-  autoPayLimit: 500,
-  approvalOver: 500,
-  workCategories: ["rideshare", "hotel", "office_supplies", "restaurant", "coffee"],
-  blockedCategories: ["subscription", "groceries"],
-  updatedAt: new Date().toISOString(),
-};
 
 // ---------- write ----------
 
@@ -324,14 +315,13 @@ async function main() {
   const dbName = client.options.dbName && client.options.dbName !== "test" ? client.options.dbName : "reimburse";
   const db = client.db(dbName);
 
-  const names = ["companies", "employees", "transactions", "calendar", "policy", "decisions", "feedback"];
+  const names = ["companies", "employees", "transactions", "calendar", "policy", "decisions", "feedback", "payouts"];
   for (const n of names) await db.collection(n).deleteMany({});
 
   await db.collection("companies").insertOne({ ...company });
   await db.collection("employees").insertMany(employees.map((e) => ({ ...e })));
   await db.collection("transactions").insertMany(transactions.map((t) => ({ ...t })));
   await db.collection("calendar").insertMany(calendar.map((c) => ({ ...c })));
-  await db.collection("policy").insertOne({ ...policy });
 
   await db.collection("transactions").createIndex({ id: 1 }, { unique: true });
   await db.collection("transactions").createIndex({ employeeId: 1, timestamp: -1 });

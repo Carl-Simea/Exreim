@@ -65,7 +65,7 @@ export default function PolicyEditor({ initial }: { initial: StoredPolicy }) {
         <header className="mb-8">
           <p className="text-xs font-semibold uppercase tracking-widest text-emerald-600">Instant reimbursement</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Expense policy</h1>
-          <p className="mt-2 text-zinc-500">Write it like you'd say it. We turn it into rules every card swipe is checked against.</p>
+          <p className="mt-2 text-zinc-500">Write it like you&apos;d say it. We turn it into rules every card swipe is checked against.</p>
         </header>
 
         <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">

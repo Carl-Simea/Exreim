@@ -29,8 +29,8 @@ export async function getDb(): Promise<Db> {
   return client.db(fromUri && fromUri !== "test" ? fromUri : DEFAULT_DB);
 }
 
-// Policy is owned by lib/policy; kept loose here so that module can shape it.
-export type PolicyDoc = Document & { companyId: string };
+// Policy is owned by lib/policy (see lib/policy/store.ts): one doc, _id "active".
+export type PolicyDoc = Document;
 
 export async function collections() {
   const db = await getDb();

@@ -1,39 +1,44 @@
 // Shared "this is a work expense, pay it back" flow, used by /api/charge (auto work)
 // and /api/sms (employee replied Y).
-import * as policy from "@/lib/policy/check";
+import { checkPolicy, matchCategory } from "@/lib/policy/check";
+import { getActiveRules } from "@/lib/policy/store";
 import { collections } from "@/lib/db";
 import type { Transaction } from "@/lib/types";
 import { sendPaidBack, sendSms, formatUsd } from "@/lib/notify/sms";
 import { payout, type PayoutResult } from "./index";
 
-export type PolicyVerdict = { allowed: boolean; reason?: string };
+export type PolicyVerdict = { allowed: boolean; approvedAmount: number; reason?: string };
 
 export type ReimburseResult =
   | { outcome: "rejected"; reason?: string }
   | { outcome: "paid" | "needs_approval"; payout: PayoutResult };
 
-// Agent D owns checkPolicy; accept whatever reasonable shape it returns
-// (boolean, or an object with allowed/ok/approved/pass/compliant + reason).
-export function toVerdict(r: unknown): PolicyVerdict {
-  if (typeof r === "boolean") return { allowed: r };
-  if (r && typeof r === "object") {
-    const o = r as Record<string, unknown>;
-    const flag = ["allowed", "ok", "approved", "pass", "passed", "compliant", "valid"].find(
-      (k) => typeof o[k] === "boolean",
-    );
-    const reason = [o.reason, o.message, Array.isArray(o.reasons) ? o.reasons.join("; ") : undefined].find(
-      (x): x is string => typeof x === "string" && x.length > 0,
-    );
-    if (flag) return { allowed: o[flag] as boolean, reason };
-    if (Array.isArray(o.violations)) return { allowed: o.violations.length === 0, reason };
-  }
-  // Unknown shape: fail closed, a human can approve it.
-  return { allowed: false, reason: "policy check returned an unexpected result" };
-}
-
+/**
+ * Run the active policy against a charge. Card charges carry no line items, so this applies
+ * category caps (per_day caps count what this employee already got today in that category).
+ * Anything with $0 left after policy is rejected; otherwise we pay the approved amount.
+ */
 export async function runPolicy(tx: Transaction): Promise<PolicyVerdict> {
-  const fn = (policy as unknown as { checkPolicy: (tx: Transaction) => unknown }).checkPolicy;
-  return toVerdict(await fn(tx));
+  const rules = await getActiveRules();
+  const cat = matchCategory(tx, rules);
+  let spentTodayInCategory = 0;
+  if (cat?.limitType === "per_day") {
+    const { transactions, decisions } = await collections();
+    const dayStart = new Date(tx.timestamp);
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const sameDay = await transactions
+      .find({ employeeId: tx.employeeId, id: { $ne: tx.id }, status: "paid", timestamp: { $gte: dayStart.toISOString(), $lte: tx.timestamp } })
+      .toArray();
+    const inCat = sameDay.filter((t) => matchCategory(t, rules)?.name === cat.name);
+    const paid = await decisions.find({ transactionId: { $in: inCat.map((t) => t.id) } }).toArray();
+    spentTodayInCategory = paid.reduce((s, d) => s + (d.amountPaid ?? 0), 0);
+  }
+  const r = checkPolicy({ ...tx, spentTodayInCategory }, [], rules);
+  return {
+    allowed: r.approvedAmount > 0,
+    approvedAmount: r.approvedAmount,
+    reason: r.excluded.length ? r.message : undefined,
+  };
 }
 
 /** Policy check -> payout -> update tx/decision -> text the employee. */
@@ -50,7 +55,7 @@ export async function reimburse(tx: Transaction, phone: string): Promise<Reimbur
     return { outcome: "rejected", reason: verdict.reason };
   }
 
-  const p = await payout(tx.employeeId, tx.amount, { transactionId: tx.id });
+  const p = await payout(tx.employeeId, verdict.approvedAmount, { transactionId: tx.id });
 
   if (p.status === "paid") {
     await transactions.updateOne({ id: tx.id }, { $set: { status: "paid" } });

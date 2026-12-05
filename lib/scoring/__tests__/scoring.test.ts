@@ -39,7 +39,7 @@ const tx = (o: Partial<Transaction>): Transaction => ({
   timestamp: "2026-12-02T12:00:00-08:00",
   lat: OFFICE.lat,
   lng: OFFICE.lng,
-  status: "pending",
+  status: "new",
   ...o,
 });
 

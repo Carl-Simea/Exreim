@@ -1,9 +1,9 @@
-import { MongoClient } from "mongodb";
+import { getDb } from "@/lib/db";
 import { DEFAULT_POLICY_TEXT, DEFAULT_RULES } from "./defaults";
 import { PolicyRules } from "./types";
 
 /**
- * Where the active policy lives. Uses Mongo (collection "policies", doc _id "active")
+ * Where the active policy lives. Uses Mongo (collection "policy", doc _id "active", same db as lib/db)
  * when MONGODB_URI is set, otherwise an in-memory copy. Reads never throw: worst case
  * you get the defaults.
  */
@@ -22,20 +22,12 @@ const DEFAULT: StoredPolicy = {
   updatedAt: new Date(0).toISOString(),
 };
 
-type G = { __policyMem?: StoredPolicy; __policyMongo?: Promise<MongoClient> };
+type G = { __policyMem?: StoredPolicy };
 const g = globalThis as unknown as G;
 
-function mongo(): Promise<MongoClient> | null {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) return null;
-  g.__policyMongo ??= new MongoClient(uri, { serverSelectionTimeoutMS: 4000 }).connect();
-  return g.__policyMongo;
-}
-
 async function collection() {
-  const c = mongo();
-  if (!c) return null;
-  return (await c).db(process.env.MONGODB_DB || undefined).collection<StoredPolicy & { _id: string }>("policies");
+  if (!process.env.MONGODB_URI) return null;
+  return (await getDb()).collection<StoredPolicy & { _id: string }>("policy");
 }
 
 export async function getActivePolicy(): Promise<StoredPolicy> {
