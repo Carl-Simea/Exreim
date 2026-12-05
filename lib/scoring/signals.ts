@@ -80,27 +80,30 @@ export function officeSignal(tx: Transaction, ctx: ScoringContext): SignalResult
 }
 
 // 4. merchant type, by category (falls back to merchant name keywords)
+// order matters: first match wins, personal buckets go before meals so "Whole Foods" != food
 const CATEGORY_SCORES: [RegExp, number][] = [
-  [/airline|flight|air|hotel|lodging|rideshare|uber|lyft|taxi|car rental|rail|train|parking|toll/, 1],
-  [/conference|software|saas|cloud|office|supplies|coworking|shipping|printing|telecom|advertising/, 1],
-  [/restaurant|meal|dining|food|coffee|cafe|catering|lunch|dinner/, 0.5],
-  [/gas|fuel/, 0.4],
-  [/grocer|supermarket|entertainment|streaming|clothing|apparel|gym|fitness|beauty|salon|liquor|bar|gaming|toy|pet|pharmacy/, 0],
+  [/\b(airlines?|flights?|airfare|hotels?|lodging|rideshare|uber|lyft|taxi|car rental|rail|trains?|parking|tolls?)\b/, 1],
+  [/\b(conference|software|saas|cloud|office|supplies|coworking|shipping|printing|telecom|advertising)\b/, 1],
+  [/\b(grocer(y|ies)|supermarket|entertainment|streaming|clothing|apparel|gym|fitness|beauty|salon|liquor|bars?|gaming|toys?|pets?|pharmacy)\b/, 0],
+  [/\b(restaurants?|meals?|dining|food|coffee|cafe|catering|lunch|dinner)\b/, 0.5],
+  [/\b(gas|fuel)\b/, 0.4],
 ];
 
+function categoryScore(text: string): number | null {
+  for (const [re, v] of CATEGORY_SCORES) if (re.test(text)) return v;
+  return null;
+}
+
 export function merchantTypeSignal(tx: Transaction): SignalResult {
-  const hay = `${tx.category} ${tx.merchant}`.toLowerCase();
-  for (const [re, v] of CATEGORY_SCORES) {
-    if (re.test(hay)) {
-      return {
-        key: "merchantType",
-        value: v,
-        weight: WEIGHTS.merchantType,
-        note: v >= 0.5 ? `${tx.category} is a usual work expense` : `${tx.category} is usually personal`,
-      };
-    }
-  }
-  return { key: "merchantType", value: 0.3, weight: WEIGHTS.merchantType };
+  // trust the category first, only fall back to merchant name keywords
+  const v = categoryScore(tx.category.toLowerCase()) ?? categoryScore(tx.merchant.toLowerCase());
+  if (v == null) return { key: "merchantType", value: 0.3, weight: WEIGHTS.merchantType };
+  return {
+    key: "merchantType",
+    value: v,
+    weight: WEIGHTS.merchantType,
+    note: v >= 0.5 ? `${tx.category} is a usual work expense` : `${tx.category} is usually personal`,
+  };
 }
 
 // 5. past Y/N answers for this merchant. no history = neutral 0.5
