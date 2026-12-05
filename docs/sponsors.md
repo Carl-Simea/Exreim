@@ -3,7 +3,145 @@
 One section per sponsor: what it does in the app, where the code lives, and why it's not a token integration.
 Each adapter lives in `lib/sponsors/<name>.ts` and falls back to a realistic mock when keys are missing.
 
-<!-- agent A: other sponsors' sections go here; keep Monk's section as is (agent C) -->
+| sponsor | owner | where you see it | adapter |
+| --- | --- | --- | --- |
+| MongoDB Atlas | A + B | live dot, activity chart, merchant card | `lib/sponsors/mongodb-live.ts`, `lib/sponsors/mongodb.ts` |
+| Oasis | A | employee view: "Private, never shared" | `lib/sponsors/oasis.ts`, `rofl/` |
+| Coder | A | one-click workspace, scorer metrics in Coder UI | `coder/main.tf` |
+| Google Gemini | B + D | explanations, receipt vision, policy compiler | `lib/sponsors/gemini.ts` |
+| You.com | B | merchant source card | `lib/sponsors/youcom.ts` |
+| Cognee | B | "Billable to clients" graph | `lib/sponsors/cognee.ts` |
+| Nimble | D | policy page fairness line, per diem | `lib/sponsors/nimble.ts` |
+| Archil | D | backtest page | `lib/sponsors/archil.ts` |
+| Monk | C | money flow panel, rebills | `lib/sponsors/monk.ts` |
+
+## MongoDB Atlas: live dashboard + time-series (agent A)
+
+**What it does here.** MongoDB is the system of record, and agent A uses two features on top of it:
+
+- **Change streams.** `/api/stream` opens one db-level change stream over `transactions`, `decisions`, `payouts`,
+  `messages`, `rebills` and `timings`, and forwards each change to the browser as a server-sent event. The dashboard
+  re-renders the moment a charge is scored or paid, with no polling. Each SSE connection lives ~50s (serverless-safe)
+  and the browser reconnects on its own. On a standalone mongod it falls back to a 2s poll, and the live dot says so.
+- **Time-series collection.** `charge_events` (`timeField: at`, `metaField: meta`, granularity seconds, 120-day TTL)
+  gets one point per scored charge and one per payout. The 3-week activity chart is a single `$dateTrunc` aggregation
+  over it. Writes happen after the response (`after()`), so analytics never slow a charge. `transactions` stays a
+  regular collection on purpose: statuses change, and change streams can't watch time-series collections.
+- **Eval dataset.** `npm run dataset` writes 25 employees, 90 days and ~4.9k labeled charges (messy descriptors,
+  calendar, receipts with line items and alcohol, Y/N history) plus the dashboard indexes and the
+  `merchant_name_vector` Atlas Vector Search index that agent B queries.
+
+**Where it's visible.** The green **Live** dot next to the title (hover: "Streaming from MongoDB Atlas change
+streams"), and the 3-week activity chart on the live feed with a **by MongoDB time-series** badge.
+
+**Files.** `lib/sponsors/mongodb-live.ts`, `app/api/stream/route.ts`, `app/components/ActivityChart.tsx`,
+`lib/db.ts` (serverless-safe cached client), `scripts/dataset/`.
+
+**Keys.** `MONGODB_URI`. Required: it's the database. Any Atlas tier is a replica set, so change streams work.
+
+**Screenshot spot.** Dashboard top: click **Simulate day** and capture the feed filling while the Live dot pulses,
+plus the activity chart with a tooltip open.
+
+**Why it's unique.** The demo's whole feel ("paid back in seconds, and you watch it happen") is the database
+pushing to the browser. No message queue, no websocket server: Atlas is the event bus.
+
+## Oasis: private scoring for personal charges (agent A)
+
+**What it does here.** A company card sees personal spend too, but the company only needs to know a charge
+*isn't* work, not where you were or what you bought. So when the scorer says **personal**:
+
+1. With `OASIS_ROFL_URL` set, the charge is scored inside our **Oasis ROFL app**: a container in an Intel TDX
+   TEE whose image is registered on Sapphire.
+2. Merchant, location, reason and signals are sealed with AES-256-GCM under a per-employee key
+   (`sealing-v1:<employeeId>`) that `rofl-appd` only hands to attested instances of that app. A sha256 commitment
+   lets the employee later prove what was sealed.
+3. The company database gets a redacted row: amount and date only, which are on the card statement anyway.
+   Merchant becomes "Personal purchase", location is zeroed, and the decision has no reason or signals. The raw
+   row is never inserted, so it isn't in the oplog or the change stream either.
+4. The employee can open their own charge. The company views can't.
+
+We picked ROFL over a Sapphire contract because the scorer is TypeScript with a few KB of context per charge. ROFL runs
+that container unchanged inside the TEE and gives it keys, while a Solidity rewrite would mean gas for every charge.
+
+**Where it's visible.** Employee view: personal rows show a lock, **Private charge** and a violet
+**Private, never shared** pill. "Only you can see this. Show" unseals it in place, with "sealed by ROFL TDX ·
+rofl1…" and the commitment. The company feed shows the same rows locked and not expandable, and both carry a
+**by Oasis** badge ("mock" without an enclave).
+
+**Files.** `lib/sponsors/oasis.ts` (adapter, redaction, unseal), `lib/sponsors/oasis-seal.ts` (crypto shared with
+the enclave), `rofl/` (enclave service, Dockerfile, compose, manifest, deploy steps), wired into
+`app/api/charge/route.ts` and `lib/seed.ts`. Tests: `lib/sponsors/__tests__/oasis.test.ts`, e2e step 9.
+
+**Keys.** `OASIS_ROFL_URL` (+ `OASIS_ROFL_APP_ID`, `OASIS_EMPLOYEE_TOKEN_SECRET`). Without them the same flow seals
+locally with an HKDF key from `OASIS_SEAL_SECRET` and the badge says mock. The enclave path was tested end to end
+against a local stand-in for `rofl-appd`, not yet on a live testnet machine.
+
+**Screenshot spot.** Employee view → Priya → a locked "Private charge" row next to an opened one.
+
+**Why it's unique.** It's a guarantee employees can check, and it builds trust in an AI that reads their card
+feed. Limits we're upfront about: amount and date stay visible, and in ROFL mode the app scores against redacted
+history (see `rofl/README.md`).
+
+## Coder: governed workspaces (agent A)
+
+**What it does here.** `coder/main.tf` is a workspace template for the whole stack:
+- Node 22 with the repo at any branch
+- a private MongoDB 7 replica set, so change streams work like Atlas
+- the demo db seeded and `next dev` exposed as the **Dashboard** app
+- VS Code in the browser
+
+Switch **mode** to **Governed scoring agent** and the workspace instead runs agent B's scorer over the 4.9k-charge
+dataset, then posts work precision, unsure rate and p50 latency as live workspace metadata.
+
+**Where it's visible.** The Coder dashboard: the workspace card with the **Dashboard** app button, and the
+"Scorer: work precision" metadata row.
+
+**Files.** `coder/main.tf`, README "Coder" section.
+
+**Keys.** None. Sponsor keys are optional ephemeral parameters that live in the workspace env, never on a laptop
+or in the repo.
+
+**Screenshot spot.** Coder workspace page in scoring-agent mode with the precision metadata filled in.
+
+**Why it's unique.** An agent that moves money should be evaluated somewhere isolated, auditable and capped.
+Every eval number ties back to a branch, a template version and an audit-log entry, and runs the same code path
+as `/api/charge`. Not validated with `terraform validate` in this environment; check with
+`coder templates push` before the demo.
+
+## Nimble (agent D)
+
+<!-- agent D: written by A from lib/sponsors/nimble.ts, correct anything that's off -->
+
+**What it does here.** Pulls live GSA per diem rates (and hotel/flight market prices for the fairness check)
+through Nimble's web data API, cached in MongoDB for 7 days. Code parses the numbers, with no LLM, and rejects
+anything outside sane ranges. Travel caps follow the real rate for that city and year.
+
+**Where it's visible.** Policy page: per diem rates and the fairness line on hotel/flight rules.
+
+**Files.** `lib/sponsors/nimble.ts`, `lib/policy/market.ts`, `app/policy/_components/FairnessLine.tsx`.
+
+**Keys.** `NIMBLE_API_KEY` (`NIMBLE_BASE_URL`, `GSA_API_KEY`). Falls back to the built-in table in
+`lib/policy/cities.ts`.
+
+**Screenshot spot.** Policy page fairness line next to a lodging rule.
+
+## Archil (agent D)
+
+<!-- agent D: written by A from lib/sponsors/archil.ts, correct anything that's off -->
+
+**What it does here.** Receipt images live on an Archil disk, and policy backtests run inside Archil's serverless
+exec: a sandbox with the disk mounted, running a hashed, generated policy runner bundle. A policy change gets
+replayed over past charges before it goes live.
+
+**Where it's visible.** The backtest page.
+
+**Files.** `lib/sponsors/archil.ts`, `lib/policy/sandbox/`, `app/backtest/`.
+
+**Keys.** `ARCHIL_API_KEY`, `ARCHIL_DISK_ID` (`ARCHIL_REGION`, `ARCHIL_BASE_URL`, `ARCHIL_EXEC_IMAGE`). Falls back
+to running the same bundle in process.
+
+**Screenshot spot.** Backtest results for a tightened meals cap.
+
 
 ## Monk (agent C)
 
