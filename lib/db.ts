@@ -3,6 +3,7 @@ import type {
   CalendarEvent,
   Company,
   Decision,
+  EmailReceipt,
   Employee,
   Feedback,
   Transaction,
@@ -32,6 +33,8 @@ export async function getDb(): Promise<Db> {
 // Policy is owned by lib/policy (see lib/policy/store.ts): one doc, _id "active".
 export type PolicyDoc = Document;
 
+export type SmsLog = { to: string; body: string; sid: string; mocked: boolean; createdAt: string };
+
 export async function collections() {
   const db = await getDb();
   return {
@@ -43,6 +46,8 @@ export async function collections() {
     // extras used by seed + scoring
     companies: db.collection<Company>("companies"),
     calendar: db.collection<CalendarEvent>("calendar"),
+    receipts: db.collection<EmailReceipt>("receipts"),
+    messages: db.collection<SmsLog>("messages"),
   };
 }
 

@@ -3,9 +3,10 @@ import { z } from "zod";
 import { collections } from "@/lib/db";
 import type { Transaction } from "@/lib/types";
 import { scoreTransaction } from "@/lib/scoring";
+import { explainTransaction } from "@/lib/scoring/explain";
 import { sendWorkCheck } from "@/lib/notify/sms";
 import { reimburse } from "@/lib/payout/reimburse";
-import { buildScoringContext } from "./context";
+import { buildScoringContext } from "@/lib/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,6 +50,8 @@ export async function POST(req: Request) {
 
   const ctx = await buildScoringContext(c, employee);
   const score = scoreTransaction(tx, ctx);
+  // gemini rewrites the reason for "unsure" charges (falls back to the template)
+  score.reason = (await explainTransaction(tx, score)).reason;
   await c.decisions.insertOne({
     transactionId: tx.id,
     employeeId: tx.employeeId,

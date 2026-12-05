@@ -1,13 +1,8 @@
 import twilio from "twilio";
-import { collections } from "@/lib/db";
-import { sendSms } from "@/lib/notify/sms";
-import { reimburse } from "@/lib/payout/reimburse";
+import { handleReply } from "@/lib/notify/reply";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const YES = /^(y|yes|yeah|yep|work)\b/i;
-const NO = /^(n|no|nope|personal)\b/i;
 
 const twiml = () =>
   new Response('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', {
@@ -43,43 +38,6 @@ export async function POST(req: Request) {
   const text = (params.Body ?? "").trim();
   if (!phone) return twiml();
 
-  const c = await collections();
-  const employee = await c.employees.findOne({ phone });
-  if (!employee) return twiml();
-
-  const isYes = YES.test(text);
-  const isNo = !isYes && NO.test(text);
-  if (!isYes && !isNo) {
-    await sendSms(phone, "Reply Y if it was a work expense or N if it was personal.");
-    return twiml();
-  }
-
-  const tx = await c.transactions.findOne(
-    { employeeId: employee.id, status: "unsure" },
-    { sort: { timestamp: -1 } },
-  );
-  if (!tx) {
-    await sendSms(phone, "Nothing waiting on you right now.");
-    return twiml();
-  }
-
-  await c.feedback.insertOne({
-    transactionId: tx.id,
-    employeeId: employee.id,
-    answer: isYes ? "work" : "personal",
-    channel: "sms",
-    createdAt: new Date().toISOString(),
-  });
-
-  if (isNo) {
-    await c.transactions.updateOne({ id: tx.id }, { $set: { status: "personal" } });
-    return twiml();
-  }
-
-  // Claim it first so a double "Y" can't pay twice.
-  const claimed = await c.transactions.updateOne({ id: tx.id, status: "unsure" }, { $set: { status: "work" } });
-  if (claimed.modifiedCount === 1) {
-    await reimburse({ ...tx, status: "work" }, phone);
-  }
+  await handleReply(phone, text, { channel: "sms" });
   return twiml();
 }

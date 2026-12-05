@@ -60,6 +60,7 @@ export type Decision = {
   createdAt: string; // ISO
   paidAt?: string; // ISO, set by payout
   amountPaid?: number;
+  source?: "live" | "seed";
 };
 
 export type Feedback = {
@@ -68,4 +69,13 @@ export type Feedback = {
   answer: "work" | "personal";
   channel?: "sms" | "web";
   createdAt: string;
+};
+
+// Receipts found in the employee's email (feeds the scoring "receipt" signal).
+export type EmailReceipt = {
+  employeeId: string;
+  merchant: string;
+  amount: number;
+  timestamp: string; // ISO
+  subject?: string;
 };

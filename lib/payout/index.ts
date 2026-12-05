@@ -22,7 +22,9 @@ export type PayoutDoc = {
   employeeId: string;
   transactionId?: string;
   amount: number;
-  status: "pending" | PayoutStatus | "failed";
+  status: "pending" | PayoutStatus | "failed" | "rejected";
+  approvedBy?: string;
+  decidedAt?: string;
   stripeId?: string;
   link?: string;
   reason?: string;
@@ -30,7 +32,7 @@ export type PayoutDoc = {
   createdAt: string;
 };
 
-async function payoutsCollection() {
+export async function payoutsCollection() {
   return (await getDb()).collection<PayoutDoc>("payouts");
 }
 
@@ -60,7 +62,7 @@ function newId() {
  * - otherwise: a confirmed PaymentIntent on a test card, so the money shows up in the
  *   test dashboard and the employee gets a Stripe-hosted receipt link.
  */
-async function sendStripe(payoutId: string, employeeId: string, amount: number, transactionId?: string) {
+export async function sendStripe(payoutId: string, employeeId: string, amount: number, transactionId?: string) {
   const s = getStripe();
   const metadata = { payoutId, employeeId, transactionId: transactionId ?? "", kind: "reimbursement" };
   const destination = process.env.STRIPE_PAYOUT_DESTINATION;
