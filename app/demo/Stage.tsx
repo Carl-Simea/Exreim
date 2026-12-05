@@ -176,7 +176,9 @@ function Messages({ ev }: { ev: DemoEvent }) {
         <motion.div key={`${m.at}-${i}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex items-start gap-2">
           <ChannelBadge channel={m.channel} />
           <p className="min-w-0 truncate text-[clamp(13px,1vw,20px)] text-zinc-300">{m.body}</p>
-          {(m.mocked || m.failed) && <span title={m.error} className="shrink-0 text-[clamp(10px,0.7vw,13px)] text-zinc-600">{m.failed ? `not sent${m.error ? ` · ${m.error.split(" ")[0]}` : ""}` : "simulated"}</span>}
+          <span data-testid="message-status" title={m.error ?? m.sid} className="shrink-0 font-mono text-[clamp(10px,0.7vw,13px)] text-zinc-600">
+            {m.mocked ? "simulated" : m.failed ? `not sent · ${m.error?.split(" ")[0] ?? "error"}` : `${m.template ? "template · " : ""}${m.sid}${m.error ? ` · ${m.error.split(" ")[0]}` : ""}`}
+          </span>
         </motion.div>
       ))}
     </div>

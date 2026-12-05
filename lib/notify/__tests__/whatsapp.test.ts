@@ -141,3 +141,56 @@ test("no WhatsApp sender configured: SMS as before", async () => {
   process.env.TWILIO_TOKEN = "t";
   assert.equal(await channelFor(MAYA.phone), "sms");
 });
+
+// ---- template fallback ----
+import { sendSms, setSmsTransport, setTwilioClient } from "@/lib/notify/sms";
+
+function fakeTwilio(firstError: { code: number; message: string } | null) {
+  const calls: Record<string, string>[] = [];
+  return {
+    calls,
+    client: {
+      messages: Object.assign((sid: string) => ({ fetch: async () => ({ sid, status: "delivered" }) }), {
+        create: async (p: Record<string, string>) => {
+          calls.push(p);
+          if (calls.length === 1 && firstError) throw Object.assign(new Error(firstError.message), firstError);
+          return { sid: `SM${calls.length}` };
+        },
+      }),
+    },
+  };
+}
+
+for (const code of [21654, 63016]) {
+  test(`WhatsApp free text refused with ${code}: resends with the ContentSid template`, async () => {
+    twilioOnVercel();
+    process.env.TWILIO_WHATSAPP_FROM = "whatsapp:+17372583478";
+    setSmsTransport(null);
+    const t = fakeTwilio({ code, message: "needs a template" });
+    setTwilioClient(t.client);
+    const sent = await sendSms("+18566939181", "Work expense? Reply Y or N", "whatsapp");
+    setTwilioClient(null);
+    assert.deepEqual(t.calls[0], { to: "whatsapp:+18566939181", from: "whatsapp:+17372583478", body: "Work expense? Reply Y or N" });
+    assert.deepEqual(t.calls[1], { to: "whatsapp:+18566939181", from: "whatsapp:+17372583478", contentSid: "HXfe5ab5f00277942d4d4200328b4d403c" });
+    assert.equal(sent.sid, "SM2");
+    assert.equal(sent.template, true);
+    assert.match(sent.error ?? "", new RegExp(`^${code}`));
+    const row = h.db.collection("messages").rows.at(-1);
+    assert.equal(row?.sid, "SM2");
+    assert.equal(row?.template, true);
+  });
+}
+
+test("WhatsApp free text accepted: one call, no template", async () => {
+  twilioOnVercel();
+  process.env.TWILIO_WHATSAPP_FROM = "+17372583478";
+  setSmsTransport(null);
+  const t = fakeTwilio(null);
+  setTwilioClient(t.client);
+  const sent = await sendSms("+18566939181", "hi", "whatsapp");
+  setTwilioClient(null);
+  assert.equal(t.calls.length, 1);
+  assert.equal(t.calls[0].from, "whatsapp:+17372583478");
+  assert.equal(sent.sid, "SM1");
+  assert.equal(sent.template, undefined);
+});

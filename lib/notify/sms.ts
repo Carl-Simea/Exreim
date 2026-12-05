@@ -6,7 +6,8 @@ import { isSimSms, saveSimMessage, simAppNumber } from "./sim";
 
 export type Channel = "sms" | "whatsapp";
 export type WorkCheckTx = { merchant: string; amount: number };
-export type SentSms = { to: string; body: string; sid: string; mocked: boolean; channel?: Channel; error?: string };
+/** template: Twilio wanted a template (21654/63016), so the WhatsApp went out as ContentSid instead of free text */
+export type SentSms = { to: string; body: string; sid: string; mocked: boolean; channel?: Channel; error?: string; template?: boolean };
 export type SmsTransport = (to: string, body: string, channel: Channel) => Promise<{ sid: string }>;
 
 /** "+1 (555) 123-4567", "5551234567", "whatsapp:+15551234567" -> "+15551234567" */
@@ -37,12 +38,69 @@ export const canSend = (channel: Channel) =>
 export const smsIsMocked = () => !canSend("sms");
 
 let client: ReturnType<typeof twilio> | null = null;
-const twilioTransport: SmsTransport = async (to, body, channel) => {
-  client ??= twilio(process.env.TWILIO_SID, process.env.TWILIO_TOKEN);
-  const msg =
-    channel === "whatsapp"
-      ? await client.messages.create({ to: `whatsapp:${to}`, from: `whatsapp:${whatsappConfig().from}`, body })
-      : await client.messages.create({ to, from: process.env.TWILIO_NUMBER!, body });
+const twilioClient = () => (client ??= twilio(process.env.TWILIO_SID, process.env.TWILIO_TOKEN));
+/** tests: a fake Twilio client. pass null to restore. */
+export function setTwilioClient(c: unknown) {
+  client = c as ReturnType<typeof twilio> | null;
+}
+
+/** Twilio's "outside the 24h window, send a template" errors */
+const NEEDS_TEMPLATE = new Set([21654, 63016]);
+/** Approved WhatsApp template used when free text isn't allowed. TWILIO_WHATSAPP_TEMPLATE_SID overrides. */
+export const whatsappTemplateSid = () => process.env.TWILIO_WHATSAPP_TEMPLATE_SID?.trim() || "HXfe5ab5f00277942d4d4200328b4d403c";
+
+type Sent = { sid: string; template?: boolean; error?: string };
+
+/**
+ * WhatsApp: From whatsapp:<TWILIO_WHATSAPP_FROM>, To whatsapp:+1XXXXXXXXXX. Free text first (allowed inside the
+ * 24h window after the phone last wrote in); if Twilio says it needs a template (21654 now, or 63016 once
+ * the message fails a moment later), resend with ContentSid so a message always arrives.
+ */
+async function sendWhatsApp(to: string, body: string): Promise<Sent> {
+  const c = twilioClient();
+  const addr = { to: `whatsapp:${to}`, from: `whatsapp:${whatsappConfig().from}` };
+  try {
+    const msg = await c.messages.create({ ...addr, body });
+    watchForTemplateFailure(msg.sid, to, body);
+    return { sid: msg.sid };
+  } catch (err) {
+    const e = err as { code?: number; message?: string };
+    if (!e?.code || !NEEDS_TEMPLATE.has(e.code)) throw err;
+    console.warn(`[whatsapp] free text to ${to} refused (${e.code}), sending template ${whatsappTemplateSid()}`);
+    const msg = await c.messages.create({ ...addr, contentSid: whatsappTemplateSid() });
+    return { sid: msg.sid, template: true, error: `${e.code} ${e.message ?? ""}`.trim().slice(0, 300) };
+  }
+}
+
+/** 63016 arrives after the send was accepted: check the status for a few seconds and fall back to the template. */
+function watchForTemplateFailure(sid: string, to: string, body: string) {
+  const check = async () => {
+    const c = twilioClient();
+    for (let i = 0; i < 6; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const m = await c.messages(sid).fetch();
+      if (m.status === "failed" || m.status === "undelivered") {
+        const code = Number(m.errorCode) || 0;
+        await markMessage(sid, `${code} ${m.errorMessage ?? m.status}`.trim());
+        if (!NEEDS_TEMPLATE.has(code)) return;
+        const t = await c.messages.create({ to: `whatsapp:${to}`, from: `whatsapp:${whatsappConfig().from}`, contentSid: whatsappTemplateSid() });
+        console.info(`[whatsapp] ${sid} failed ${code}, sent template -> ${to}: ${t.sid}`);
+        await logMessage({ to, body, channel: "whatsapp", sid: t.sid, mocked: false, template: true, error: `${code} on ${sid}` });
+        return;
+      }
+      if (m.status === "delivered" || m.status === "read") return;
+    }
+  };
+  const run = () => check().catch((e) => console.error(`[whatsapp] status check for ${sid} failed`, e));
+  // after the response on Vercel (keeps the function alive); plain fire-and-forget elsewhere
+  import("next/server")
+    .then(({ after }) => after(run))
+    .catch(() => void run());
+}
+
+const twilioTransport = async (to: string, body: string, channel: Channel): Promise<Sent> => {
+  if (channel === "whatsapp") return sendWhatsApp(to, body);
+  const msg = await twilioClient().messages.create({ to, from: process.env.TWILIO_NUMBER!, body });
   return { sid: msg.sid };
 };
 
@@ -107,6 +165,14 @@ export async function channelFor(phone: string): Promise<Channel> {
 }
 
 /** Outbound text log (collection "messages") so the dashboard can show what was sent. Never throws. */
+async function markMessage(sid: string, error: string) {
+  try {
+    await (await deps.db()).collection("messages").updateOne({ sid }, { $set: { error } });
+  } catch {
+    // logging only
+  }
+}
+
 async function logMessage(m: SentSms) {
   try {
     await (await deps.db()).collection("messages").insertOne({ ...m, createdAt: deps.now().toISOString() });
@@ -143,7 +209,7 @@ async function deliver(to: string, body: string, channel: Channel): Promise<Sent
     }
     try {
       const sent = await twilioTransport(to, body, channel);
-      console.info(`[${channel}] sent via twilio -> ${to}: ${sent.sid}`);
+      console.info(`[${channel}] sent via twilio -> ${to}: ${sent.sid}${sent.template ? " (template)" : ""}`);
       return { ...base, ...sent, mocked: false };
     } catch (first) {
       // 63015/21608 etc: not joined / unverified. Retrying won't help.

@@ -42,7 +42,7 @@ export type DemoEvent = {
 };
 
 /** sid = Twilio message SID (search it in the Twilio logs); error = Twilio's code + message when it refused */
-export type StageMessage = { body: string; channel: "sms" | "whatsapp"; mocked: boolean; failed: boolean; at: number; sid?: string; error?: string };
+export type StageMessage = { body: string; channel: "sms" | "whatsapp"; mocked: boolean; failed: boolean; at: number; sid?: string; error?: string; template?: boolean };
 
 type Doc = DemoEvent & { _id: string };
 
@@ -109,7 +109,7 @@ async function withMessages(e: DemoEvent, i: number, all: DemoEvent[]): Promise<
         mocked: Boolean(m.mocked),
         failed: m.sid === "failed",
         at: Date.parse(String(m.createdAt)) || 0,
-        ...(m.mocked ? {} : { sid: String(m.sid ?? ""), ...(m.error ? { error: String(m.error) } : {}) }),
+        ...(m.mocked ? {} : { sid: String(m.sid ?? ""), ...(m.error ? { error: String(m.error) } : {}), ...(m.template ? { template: true } : {}) }),
       })),
     };
   } catch {
