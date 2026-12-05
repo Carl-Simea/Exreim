@@ -2,6 +2,7 @@ import twilio from "twilio";
 import { deps } from "@/lib/payout/deps";
 import { demoIds, isDemo } from "@/lib/payout/demo";
 import { texts, usd } from "./messages";
+import { isSimSms, saveSimMessage, simAppNumber } from "./sim";
 
 export type Channel = "sms" | "whatsapp";
 export type WorkCheckTx = { merchant: string; amount: number };
@@ -113,6 +114,12 @@ async function deliver(to: string, body: string, channel: Channel): Promise<Sent
   const base = { to, body, channel };
   try {
     if (override) return { ...base, ...(await override(to, body, channel)), mocked: true };
+    // SMS_MODE=sim: SMS goes to the /phone page (sim_messages) instead of Twilio. WhatsApp is left
+    // alone, so phones that joined the sandbox still get real WhatsApp messages.
+    if (channel === "sms" && isSimSms()) {
+      await saveSimMessage({ to, from: simAppNumber(), body, direction: "out" });
+      return { ...base, sid: `sim_${crypto.randomUUID()}`, mocked: true };
+    }
     if (!realSend(channel)) {
       console.log(`[${channel}:${isDemo() ? "demo" : "mock"}] -> ${to}: ${body}`);
       return { ...base, sid: isDemo() ? demoIds.twilioSid() : `mock_${Date.now()}`, mocked: true };
