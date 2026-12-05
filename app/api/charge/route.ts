@@ -8,6 +8,7 @@ import { CHARGE_LIMIT, rateLimit } from "@/lib/notify/ratelimit";
 import { deps } from "@/lib/payout/deps";
 import { saveKnownItems, startReimbursement } from "@/lib/payout/reimburse";
 import { isDemo } from "@/lib/payout/demo";
+import { isSimSms } from "@/lib/notify/sim";
 import { mark } from "@/lib/payout/timing";
 import { buildScoringContext } from "@/lib/context";
 import { recordChargeEvent } from "@/lib/sponsors/mongodb-live";
@@ -110,11 +111,14 @@ export async function POST(req: Request) {
     ];
   }
   const score = scoreTransaction(tx, ctx);
-  // demo checkout in DEMO_MODE: always ask, so the live demo shows the text -> Y -> paid loop every time
-  if (isDemo() && body.demo && score.tier !== "unsure") {
+  // demo checkout in DEMO_MODE, or the /phone demo button in SMS_MODE=sim: always ask, so the live
+  // demo shows the text -> Y -> paid loop every time. Real charges (no `demo` flag) are never forced.
+  if ((isDemo() || isSimSms()) && body.demo && score.tier !== "unsure") {
     score.tier = "unsure";
     score.score = DEMO_UNSURE_SCORE;
-    score.reason = `$${tx.amount.toFixed(2)} at ${tx.merchant}: office supplies, but not every item is clearly for work. Was this a work expense?`;
+    score.reason = isDemo()
+      ? `$${tx.amount.toFixed(2)} at ${tx.merchant}: office supplies, but not every item is clearly for work. Was this a work expense?`
+      : `$${tx.amount.toFixed(2)} at ${tx.merchant}: ${score.signals.join("; ") || "not clearly work or personal"}. Was this a work expense?`;
   }
   // gemini rewrites the reason for "unsure" charges. Capped so a slow model can't eat the
   // "paid back in under 5s" budget; skipped in demo mode. The template reason is the fallback.

@@ -2,6 +2,7 @@ import twilio from "twilio";
 import { deps } from "@/lib/payout/deps";
 import { demoIds, isDemo } from "@/lib/payout/demo";
 import { texts, usd } from "./messages";
+import { isSimSms, saveSimMessage, simAppNumber } from "./sim";
 
 export type WorkCheckTx = { merchant: string; amount: number };
 export type SentSms = { to: string; body: string; sid: string; mocked: boolean };
@@ -45,6 +46,11 @@ export async function sendSms(to: string, body: string): Promise<SentSms> {
 async function deliver(to: string, body: string): Promise<SentSms> {
   try {
     if (override) return { to, body, ...(await override(to, body)), mocked: true };
+    // SMS_MODE=sim: the text goes to the /phone page (sim_messages) instead of Twilio
+    if (isSimSms()) {
+      await saveSimMessage({ to, from: simAppNumber(), body, direction: "out" });
+      return { to, body, sid: `sim_${crypto.randomUUID()}`, mocked: true };
+    }
     if (isDemo()) {
       console.log(`[sms:demo] -> ${to}: ${body}`);
       return { to, body, sid: demoIds.twilioSid(), mocked: true };
