@@ -1,53 +1,56 @@
-import { MongoClient } from "mongodb";
-import { DEFAULT_POLICY_TEXT, DEFAULT_RULES } from "./defaults";
-import { PolicyRules } from "./types";
-
 /**
- * Where the active policy lives. Uses Mongo (collection "policies", doc _id "active")
- * when MONGODB_URI is set, otherwise an in-memory copy. Reads never throw: worst case
- * you get the defaults.
+ * Active policy storage. Lives in agent A's `policy` collection, one doc per company
+ * (COMPANY_ID, default "co_acme"); this module owns the doc's shape:
+ *   { companyId, text, rules, source, warnings, updatedAt }
+ * Falls back to an in-memory copy when MONGODB_URI isn't set or Mongo errors.
+ * Reads never throw: worst case you get the defaults.
  */
+import { DEFAULT_POLICY_TEXT, DEFAULT_RULES } from "./defaults";
+import { lintPolicy, type PolicyWarning } from "./lint";
+import { PolicyRules } from "./types";
 
 export type StoredPolicy = {
   text: string;
   rules: PolicyRules;
   source: "gemini" | "fallback" | "default";
+  warnings: PolicyWarning[];
   updatedAt: string;
 };
+
+export const COMPANY_ID = process.env.COMPANY_ID || "co_acme";
 
 const DEFAULT: StoredPolicy = {
   text: DEFAULT_POLICY_TEXT,
   rules: DEFAULT_RULES,
   source: "default",
+  warnings: lintPolicy(DEFAULT_POLICY_TEXT, DEFAULT_RULES),
   updatedAt: new Date(0).toISOString(),
 };
 
-type G = { __policyMem?: StoredPolicy; __policyMongo?: Promise<MongoClient> };
-const g = globalThis as unknown as G;
+const g = globalThis as unknown as { __policyMem?: StoredPolicy };
 
-function mongo(): Promise<MongoClient> | null {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) return null;
-  g.__policyMongo ??= new MongoClient(uri, { serverSelectionTimeoutMS: 4000 }).connect();
-  return g.__policyMongo;
-}
-
-async function collection() {
-  const c = mongo();
-  if (!c) return null;
-  return (await c).db(process.env.MONGODB_DB || undefined).collection<StoredPolicy & { _id: string }>("policies");
+async function policyCollection() {
+  if (!process.env.MONGODB_URI) return null;
+  const { collections } = await import("@/lib/db");
+  return (await collections()).policy;
 }
 
 export async function getActivePolicy(): Promise<StoredPolicy> {
   try {
-    const col = await collection();
+    const col = await policyCollection();
     if (col) {
-      const doc = await col.findOne({ _id: "active" });
-      if (doc) {
-        const rules = PolicyRules.safeParse(doc.rules);
-        if (rules.success) return { text: doc.text, rules: rules.data, source: doc.source, updatedAt: doc.updatedAt };
+      const doc = await col.findOne({ companyId: COMPANY_ID });
+      const rules = doc ? PolicyRules.safeParse(doc.rules) : null;
+      // the seed writes a placeholder doc without `rules`: treat it as "no policy yet"
+      if (doc && rules?.success && typeof doc.text === "string") {
+        return {
+          text: doc.text,
+          rules: rules.data,
+          source: doc.source ?? "gemini",
+          warnings: Array.isArray(doc.warnings) ? doc.warnings : lintPolicy(doc.text, rules.data),
+          updatedAt: doc.updatedAt ?? new Date().toISOString(),
+        };
       }
-      return g.__policyMem ?? DEFAULT;
     }
   } catch (e) {
     console.error("[policy] mongo read failed, using memory/default", e);
@@ -64,8 +67,8 @@ export async function saveActivePolicy(p: Omit<StoredPolicy, "updatedAt">): Prom
   const doc: StoredPolicy = { ...p, updatedAt: new Date().toISOString() };
   g.__policyMem = doc;
   try {
-    const col = await collection();
-    if (col) await col.replaceOne({ _id: "active" }, doc, { upsert: true });
+    const col = await policyCollection();
+    if (col) await col.updateOne({ companyId: COMPANY_ID }, { $set: { companyId: COMPANY_ID, ...doc } }, { upsert: true });
   } catch (e) {
     console.error("[policy] mongo write failed, kept in memory only", e);
   }
