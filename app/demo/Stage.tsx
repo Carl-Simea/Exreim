@@ -256,7 +256,7 @@ function DinnerPanel({ ev, size, delay }: { ev: DemoEvent; size: { width: number
         <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">Receipt</p>
         <PoweredBy by="Gemini" />
       </div>
-      <div className="relative mx-auto max-h-[52vh] w-full overflow-hidden rounded-2xl" style={{ aspectRatio: size.width / size.height, maxWidth: `calc(52vh * ${size.width / size.height})` }}>
+      <div className="relative mx-auto shrink-0 overflow-hidden rounded-2xl" style={{ aspectRatio: `${size.width} / ${size.height}`, width: `min(100%, calc(32vh * ${(size.width / size.height).toFixed(4)}))` }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- code-drawn svg route */}
         <img src="/demo/dinner.svg" alt="Carbone receipt" className="absolute inset-0 h-full w-full" />
         {ev.items.map((it, i) => {
@@ -273,7 +273,7 @@ function DinnerPanel({ ev, size, delay }: { ev: DemoEvent; size: { width: number
               className={`absolute rounded-md ring-[3px] ${reason ? "bg-rose-500/15 ring-rose-500" : "bg-emerald-400/15 ring-emerald-500"}`}
               style={{ top: `${y0 / 10}%`, left: `${x0 / 10}%`, width: `${(x1 - x0) / 10}%`, height: `${(y1 - y0) / 10}%` }}
             >
-              {reason && <span className="absolute right-[22%] top-1/2 max-w-[55%] -translate-y-1/2 truncate rounded-full bg-rose-500 px-2 py-0.5 text-[clamp(10px,0.75vw,14px)] font-semibold text-white shadow-lg">{reason}</span>}
+              {reason && <span className="absolute right-[16%] top-1/2 max-w-[72%] -translate-y-1/2 truncate rounded-full bg-rose-500 px-2 py-0.5 text-[clamp(10px,0.75vw,14px)] font-semibold text-white shadow-lg">{reason}</span>}
             </motion.div>
           );
         })}
