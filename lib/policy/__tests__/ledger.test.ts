@@ -119,3 +119,49 @@ test("Nimble: GSA per diem JSON is parsed by code, junk is refused", () => {
   const silly = { rates: [{ rate: [{ city: "Chicago", meals: 5000, months: { month: [{ value: 9, number: 3 }] } }] }] };
   assert.equal(parseGsaRates(JSON.stringify(silly), "chicago", new Date("2026-03-15")), null);
 });
+
+// ---------- market fairness through the ledger + sandbox ----------
+
+import { estimateMarket, marketKey, marketQuery, robustMedian, routeFromItems } from "../market";
+import { parsePrices } from "../../sponsors/nimble";
+import type { LineItem, MarketPrice } from "../types";
+
+test("market: hotel on a trip compares per night, flight route comes from the itinerary", () => {
+  const hotel = runLedger(trip, { rules: R, employees: emp, marketFor: (t, items, ctx) => { const q = marketQuery(t, items, R, ctx); return q ? estimateMarket(q) : null; } });
+  const h = hotel.find((r) => r.tx.merchant === "Hilton Chicago")!;
+  assert.equal(h.ctx.market?.kind, "hotel");
+  assert.equal(h.ctx.market?.units, 2);
+  assert.equal(h.result.fairness?.paidPerUnit, 343.71);
+  assert.equal(h.result.fairness?.label, "Chicago hotel");
+
+  const items: LineItem[] = [{ name: "Round trip JFK → ORD · economy", quantity: 1, price: 312 }];
+  assert.deepEqual(routeFromItems(items), { from: "nyc", to: "chicago" });
+  const q = marketQuery({ amount: 312, merchant: "Delta Air Lines", category: "airline", timestamp: "2026-11-03T15:00:00Z" }, items, R);
+  assert.equal(q?.kind, "flight");
+  assert.equal(q && marketKey(q), "flight:nyc-chicago:2026-11-03");
+  assert.deepEqual(q && estimateMarket(q), q && estimateMarket(q)); // deterministic
+});
+
+test("Archil sandbox gets the same market prices and the same fairness flags", () => {
+  const flight: LedgerTx = { id: "f1", employeeId: "emp_maya", timestamp: "2026-11-03T15:00:00Z", merchant: "Delta Air Lines", category: "airline", amount: 499, ...NYC };
+  const items = { f1: [{ name: "Round trip JFK → ORD · economy", quantity: 1, price: 499 }] };
+  const market: Record<string, MarketPrice> = { f1: { kind: "flight", perUnit: 289, units: 1, label: "NYC → Chicago", source: "nimble" } };
+  const local = runLedger([flight], { rules: R, employees: emp, itemsFor: (t) => items[t.id as "f1"], marketFor: (t) => market[t.id] });
+  assert.equal(local[0].result.status, "flagged");
+  const dir = mkdtempSync(join(tmpdir(), "runner-"));
+  writeFileSync(join(dir, "runner.mjs"), RUNNER_JS);
+  writeFileSync(join(dir, "job.json"), JSON.stringify({ rules: R, charges: [flight], employees: emp, items, include: null, market }));
+  const out = JSON.parse(execFileSync(process.execPath, [join(dir, "runner.mjs"), join(dir, "job.json")], { encoding: "utf8" }));
+  assert.equal(out.rows[0].status, "flagged");
+  assert.deepEqual(out.summary, summarize(local));
+});
+
+test("Nimble: market prices are pulled off the page by code with a trimmed median", () => {
+  const page = `<div>$289</div><span>$ 312</span> from $49 <b>$1,250</b> $301 $295 $27 total $305.40 <i>$9,999</i>`;
+  const prices = parsePrices(page);
+  assert.deepEqual(prices, [289, 312, 49, 1250, 301, 295, 27, 305, 9999]);
+  const m = robustMedian(prices, "hotel");
+  assert.equal(m?.n, 6); // 27, 49 and 9,999 are out of bounds for a hotel night
+  assert.equal(m?.median, 303);
+  assert.equal(robustMedian([300, 310], "hotel"), null); // too thin to trust
+});

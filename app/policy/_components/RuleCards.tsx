@@ -102,6 +102,11 @@ export function RuleCards({ rules, warnings, perDiem }: { rules: PolicyRules; wa
                 {c.keywords.length > 6 ? ` +${c.keywords.length - 6}` : ""}
               </p>
               {rules.perDiem && c.perDiem && <p className="mt-1 text-[12px] text-emerald-300/80">City per diem replaces this while travelling</p>}
+              {c.market && rules.marketCheckPct != null && (
+                <p className="mt-1 flex items-center gap-2 text-[12px] text-sky-300/80">
+                  Held if more than {rules.marketCheckPct}% over the live {c.market} price <PoweredBy by="Nimble" mock={!perDiem?.live} />
+                </p>
+              )}
             </RuleCard>
           ))}
         </AnimatePresence>

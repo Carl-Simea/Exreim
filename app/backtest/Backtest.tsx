@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Card, PoweredBy, Ticker, TimeAgo } from "@/app/components/ui";
+import { FairnessLine } from "@/app/policy/_components/FairnessLine";
 import { usd } from "@/lib/format";
 import type { PolicyWarning } from "@/lib/policy/lint";
 import type { PolicyRules, PolicyStatus } from "@/lib/policy/types";
@@ -312,7 +313,7 @@ export default function Backtest({ initialText, initialRules, initialWarnings, i
         <Card className="mt-3 divide-y divide-white/[0.04] overflow-hidden">
           <AnimatePresence initial={false} mode="popLayout">
             {v.rows[tab].map((r, i) => (
-              <DecisionRow key={`${tab}-${r.id}`} row={r} index={i} />
+              <DecisionRow key={`${tab}-${r.id}`} row={r} index={i} marketPct={state.rules.marketCheckPct} />
             ))}
           </AnimatePresence>
           {v.rows[tab].length === 0 && <p className="px-5 py-12 text-center text-[13px] text-zinc-500">No charges here under this policy.</p>}
@@ -430,7 +431,7 @@ function Weeks({ weeks }: { weeks: BacktestView["weeks"] }) {
   );
 }
 
-function DecisionRow({ row: r, index }: { row: BacktestRow; index: number }) {
+function DecisionRow({ row: r, index, marketPct }: { row: BacktestRow; index: number; marketPct: number | null }) {
   const [open, setOpen] = useState(false);
   const st = STATUS[r.status];
   const cut = new Set(r.excluded.map((e) => e.item));
@@ -442,6 +443,13 @@ function DecisionRow({ row: r, index }: { row: BacktestRow; index: number }) {
           <p className="truncate text-[12px] text-zinc-500">
             {r.employee} · <TimeAgo iso={r.ts} />
             {r.onTrip && r.perDiemCity && <span className="text-emerald-300/70"> · trip</span>}
+            {r.fairness && (
+              <span className={r.fairness.verdict === "high" ? "text-amber-200/80" : "text-zinc-400"}>
+                {" "}
+                · market {r.fairness.pct > 0 ? "+" : ""}
+                {r.fairness.pct}%
+              </span>
+            )}
           </p>
         </div>
         <p className="col-span-2 row-start-2 truncate text-[12px] text-zinc-400 first-letter:uppercase sm:col-span-1 sm:row-start-auto sm:text-[13px]">{r.reason}</p>
@@ -477,6 +485,7 @@ function DecisionRow({ row: r, index }: { row: BacktestRow; index: number }) {
               </div>
               <div className="space-y-2 text-[13px]">
                 <p className="text-[11px] uppercase tracking-wider text-zinc-500">How it was decided</p>
+                {r.fairness && <FairnessLine f={r.fairness} limitPct={marketPct} />}
                 {r.excluded.length === 0 && r.flags.length === 0 && <p className="text-zinc-300">Within every limit{r.category ? ` for ${r.category}` : ""}. Paid in full.</p>}
                 {r.excluded.map((e) => (
                   <p key={`${e.item}-${e.reason}`} className="flex justify-between gap-3">
@@ -487,7 +496,7 @@ function DecisionRow({ row: r, index }: { row: BacktestRow; index: number }) {
                     <span className="shrink-0 tabular-nums text-zinc-400">{usd(e.amount)}</span>
                   </p>
                 ))}
-                {r.flags.map((f) => (
+                {r.flags.filter((f) => !(r.fairness && /market rate/.test(f))).map((f) => (
                   <p key={f} className="text-amber-200/90">
                     ⏸ {f}
                   </p>

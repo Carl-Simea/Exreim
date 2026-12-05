@@ -262,7 +262,7 @@ test("default policy text lints clean", () => {
 });
 
 test("lint flags vague words, dropped amounts and missing units", () => {
-  const rules: Rules = { ...R, dailyTotal: null, categories: [{ name: "lodging", keywords: ["hotel", "inn", "suites"], limit: 250, limitType: "per_transaction", perDiem: null }] };
+  const rules: Rules = { ...R, dailyTotal: null, categories: [{ name: "lodging", keywords: ["hotel", "inn", "suites"], limit: 250, limitType: "per_transaction", perDiem: null, market: null }] };
   const w = lintPolicy("Hotels under $250. Keep dinners reasonable. Max $500 per day.", rules).map((x) => x.message).join("\n");
   assert.match(w, /reasonable/);
   assert.match(w, /\$500 in the policy didn't turn into a rule/);
@@ -275,13 +275,15 @@ import { compileLocally } from "../local-compile";
 
 test("local compiler reads the default policy into the same limits", () => {
   const { rules } = compileLocally(DEFAULT_POLICY_TEXT);
-  const lim = Object.fromEntries(rules.categories.map((c) => [c.name, [c.limit, c.limitType, c.perDiem]]));
+  const lim = Object.fromEntries(rules.categories.map((c) => [c.name, [c.limit, c.limitType, c.perDiem, c.market]]));
   assert.deepEqual(lim, {
-    meals: [75, "per_day", "meals"],
-    lodging: [250, "per_night", "lodging"],
-    transport: [60, "per_transaction", null],
-    supplies: [100, "per_transaction", null],
+    meals: [75, "per_day", "meals", null],
+    lodging: [250, "per_night", "lodging", "hotel"],
+    transport: [60, "per_transaction", null, null],
+    supplies: [100, "per_transaction", null, null],
+    airfare: [null, "per_transaction", null, "flight"],
   });
+  assert.equal(rules.marketCheckPct, 25);
   assert.deepEqual(rules.exclusions.map((x) => x.label).sort(), ["alcohol", "gift cards", "tobacco"]);
   assert.equal(rules.personalItems.length, DEFAULT_RULES.personalItems.length);
   assert.equal(rules.dailyTotal, 500);
@@ -316,4 +318,48 @@ test("compilePolicy without a key uses the local compiler, never crashes", async
   } finally {
     if (saved) process.env.GEMINI_API_KEY = saved;
   }
+});
+
+// ---------- market fairness (Nimble) ----------
+
+test("market fairness: hotel close to market is fair and says so", () => {
+  const r = evaluate(
+    { amount: 312, merchant: "Hilton Chicago", category: "hotel", timestamp: TUE, ...CHI },
+    [],
+    with_({ perDiem: false, categories: R.categories.map((c) => (c.name === "lodging" ? { ...c, limit: 400 } : c)) }),
+    { hasReceipt: true, market: { kind: "hotel", perUnit: 289, units: 1, label: "Chicago hotel", source: "estimate" } },
+  );
+  assert.equal(r.status, "approved");
+  assert.equal(r.fairness?.verdict, "fair");
+  assert.equal(r.fairness?.pct, 8);
+  assert.equal(r.fairness?.paidPerUnit, 312);
+});
+
+test("market fairness: flight way above market gets flagged with the reason", () => {
+  const r = evaluate(
+    { amount: 640, merchant: "Delta Air Lines", category: "airline", timestamp: TUE, ...NYC },
+    [],
+    R,
+    { hasReceipt: true, market: { kind: "flight", perUnit: 420, units: 1, label: "NYC → Chicago", source: "nimble" } },
+  );
+  assert.equal(r.status, "flagged");
+  assert.equal(r.fairness?.verdict, "high");
+  assert.equal(r.fairness?.pct, 52);
+  assert.match(r.flags.join(" "), /52% above the NYC → Chicago market rate \(\$420\.00\)/);
+});
+
+test("market fairness: multi-night hotel compares per night, off when pct is null", () => {
+  const ctx = { hasReceipt: true, market: { kind: "hotel" as const, perUnit: 200, units: 3, label: "NYC hotel", source: "estimate" as const } };
+  const tx = { amount: 900, merchant: "Marriott Times Square", category: "hotel", timestamp: TUE, ...NYC };
+  const on = evaluate(tx, [], with_({ perDiem: false, dailyTotal: null }), ctx);
+  assert.equal(on.fairness?.paidPerUnit, 300);
+  assert.equal(on.fairness?.verdict, "high");
+  const off = evaluate(tx, [], with_({ perDiem: false, dailyTotal: null, marketCheckPct: null }), ctx);
+  assert.equal(off.fairness?.verdict, "fair");
+  assert.ok(!off.flags.some((f) => /market/.test(f)));
+});
+
+test("market fairness: no market price means no fairness block", () => {
+  const r = evaluate({ amount: 200, merchant: "Hilton", category: "hotel", timestamp: TUE, ...NYC }, [], R, { hasReceipt: true });
+  assert.equal(r.fairness, null);
 });

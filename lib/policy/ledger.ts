@@ -5,7 +5,7 @@
  */
 import { cityAt } from "./cities";
 import { evaluate, localDay, round } from "./engine";
-import type { CityKey, LineItem, PerDiemRates, PolicyContext, PolicyResult, PolicyRules, PolicyTx } from "./types";
+import type { CityKey, LineItem, MarketPrice, PerDiemRates, PolicyContext, PolicyResult, PolicyRules, PolicyTx } from "./types";
 
 export type LedgerTx = PolicyTx & { id: string; employeeId: string; timestamp: string };
 
@@ -29,6 +29,8 @@ export type LedgerOptions<T extends LedgerTx> = {
   include?: (tx: T) => boolean;
   /** live per diem rates (Nimble), else the hardcoded table */
   perDiemRates?: PerDiemRates;
+  /** market price for hotels/flights (Nimble or the estimate model), for the fairness check */
+  marketFor?: (tx: T, items: LineItem[] | undefined, ctx: PolicyContext) => MarketPrice | null | undefined;
 };
 
 const DEFAULT_EMP: EmployeeInfo = { homeCity: "nyc", timezone: "America/New_York" };
@@ -113,6 +115,8 @@ export function runLedger<T extends LedgerTx>(txs: T[], opts: LedgerOptions<T>):
       tripSpent: tripKey ? spentTrip.get(tripKey) ?? 0 : 0,
       perDiemRates: opts.perDiemRates,
     };
+    const market = opts.marketFor?.(tx, items, ctx);
+    if (market) ctx.market = market;
     const result = evaluate(tx, items, opts.rules, ctx);
     rows.push({ tx, result, ctx, items, tripId: trip?.id ?? null });
 

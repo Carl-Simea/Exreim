@@ -3,6 +3,7 @@ import type { PolicyRules } from "./types";
 export const DEFAULT_POLICY_TEXT = `Meals up to $75 a day, no alcohol.
 Hotels under $250 a night. Rides under $60 each.
 Office supplies under $100 per purchase.
+Flights and hotels must be within 25% of the market price.
 When traveling, GSA per diem for the city replaces the meal and hotel limits.
 Never reimburse tobacco or gift cards. Personal items like shampoo or snacks aren't covered.
 Max $500 per day and $2,000 per trip.
@@ -22,6 +23,7 @@ export const DEFAULT_RULES: PolicyRules = {
       limit: 75,
       limitType: "per_day",
       perDiem: "meals",
+      market: null,
     },
     {
       name: "lodging",
@@ -29,6 +31,7 @@ export const DEFAULT_RULES: PolicyRules = {
       limit: 250,
       limitType: "per_night",
       perDiem: "lodging",
+      market: "hotel",
     },
     {
       name: "transport",
@@ -36,6 +39,7 @@ export const DEFAULT_RULES: PolicyRules = {
       limit: 60,
       limitType: "per_transaction",
       perDiem: null,
+      market: null,
     },
     {
       name: "supplies",
@@ -43,6 +47,15 @@ export const DEFAULT_RULES: PolicyRules = {
       limit: 100,
       limitType: "per_transaction",
       perDiem: null,
+      market: null,
+    },
+    {
+      name: "airfare",
+      keywords: ["airline", "airlines", "airfare", "flight", "delta", "united airlines", "american airlines", "jetblue", "southwest", "alaska airlines", "spirit airlines"],
+      limit: null,
+      limitType: "per_transaction",
+      perDiem: null,
+      market: "flight",
     },
   ],
   exclusions: [
@@ -92,4 +105,5 @@ export const DEFAULT_RULES: PolicyRules = {
   weekendOkOnTrips: true,
   receiptRequiredOver: 75,
   uncategorized: "reject",
+  marketCheckPct: 25,
 };

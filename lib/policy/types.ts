@@ -18,6 +18,8 @@ export const CategoryRule = z.object({
   limitType: LimitType.default("per_transaction"),
   /** "meals" / "lodging" categories get the city per diem instead of `limit` while travelling */
   perDiem: z.enum(["meals", "lodging"]).nullable().default(null),
+  /** hotels and flights get a live market-price fairness check (Nimble) */
+  market: z.enum(["hotel", "flight"]).nullable().default(null),
 });
 export type CategoryRule = z.infer<typeof CategoryRule>;
 
@@ -53,6 +55,8 @@ export const PolicyRules = z.object({
   receiptRequiredOver: z.number().nonnegative().nullable().default(null),
   /** charges that match no category */
   uncategorized: z.enum(["reject", "flag", "allow"]).default("reject"),
+  /** hold hotels/flights priced more than this % above the market rate (null = off) */
+  marketCheckPct: z.number().nonnegative().nullable().default(null),
 });
 export type PolicyRules = z.infer<typeof PolicyRules>;
 
@@ -117,6 +121,31 @@ export type PolicyContext = {
   hasReceipt?: boolean;
   /** live per diem rates (Nimble) that override the hardcoded table */
   perDiemRates?: PerDiemRates;
+  /** market price for this hotel night / flight (Nimble), for the fairness check */
+  market?: MarketPrice | null;
+};
+
+/** What the same thing costs on the open market. `perUnit` = per night (hotel) or per ticket (flight). */
+export const MarketPrice = z.object({
+  kind: z.enum(["hotel", "flight"]),
+  perUnit: z.number().positive(),
+  units: z.number().int().positive(),
+  label: z.string(),
+  source: z.enum(["nimble", "estimate"]),
+  sampleSize: z.number().int().optional(),
+  url: z.string().optional(),
+});
+export type MarketPrice = z.infer<typeof MarketPrice>;
+
+export type Fairness = {
+  kind: "hotel" | "flight";
+  paidPerUnit: number;
+  marketPerUnit: number;
+  /** +12 = paid 12% above market */
+  pct: number;
+  verdict: "fair" | "high";
+  source: MarketPrice["source"];
+  label: string;
 };
 
 export type PolicyStatus = "approved" | "partial" | "flagged" | "rejected";
@@ -143,6 +172,8 @@ export type PolicyResult = {
   category: string | null;
   /** set when a city per diem was applied */
   perDiemCity: CityKey | null;
+  /** hotel/flight market comparison, when a market price was available */
+  fairness: Fairness | null;
   /** one-line reason, fit for an SMS */
   reason: string;
   /** longer summary */
