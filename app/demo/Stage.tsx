@@ -9,7 +9,7 @@ type Text = { to: string; body: string; createdAt: string };
 type Status = {
   tx: { id: string; status: string; merchant: string; amount: number } | null;
   decision: { tier: string; reason: string; amountPaid?: number; paidAt?: string; private?: boolean } | null;
-  payout: { status: string; amount: number; rebill?: { invoiceNumber: string; clientName: string; amount: number; status: string } } | null;
+  payout: { status: string; amount: number; policy?: { excluded?: { item: string; reason: string }[] }; rebill?: { invoiceNumber: string; clientName: string; amount: number; status: string } } | null;
   texts: Text[];
   timing: { systemMs: number; totalMs: number } | null;
   paidCount: number;
@@ -291,7 +291,11 @@ function Sneaks() {
         [item]: {
           tier: j.score?.tier,
           status: s.tx?.status,
-          reason: s.decision?.private ? "Personal. Sealed by Oasis: the company sees only the amount, not where or what." : undefined,
+          reason: s.decision?.private
+            ? "Personal. Sealed by Oasis: the company sees only the amount, not where or what."
+            : s.payout?.policy?.excluded?.length
+              ? s.payout.policy.excluded.map((x) => `${x.item}: ${x.reason}`).join("; ")
+              : undefined,
           paid: s.payout?.amount,
           text: s.texts.at(-1)?.body.replace(/\shttps?:\/\/\S+$/, ""),
         },
@@ -329,8 +333,13 @@ function Sneaks() {
                   ) : (
                     <>
                       <p className={blocked ? "font-semibold text-rose-400" : "font-semibold text-emerald-400"} data-testid="verdict">
-                        {r.status === "personal" ? "Personal · hidden from company" : blocked ? "Blocked" : "Paid"}
-                        {r.paid ? ` · paid ${usd(r.paid)}` : ""}
+                        {r.status === "personal"
+                          ? "Personal · hidden from company"
+                          : r.status === "rejected"
+                            ? "Blocked · $0 paid"
+                            : blocked
+                              ? `Blocked item cut · rest paid ${usd(r.paid ?? 0)}`
+                              : `Paid ${usd(r.paid ?? 0)}`}
                       </p>
                       <p className="mt-1 text-zinc-400" data-testid="reason">{r.reason ?? r.text}</p>
                     </>

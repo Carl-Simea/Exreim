@@ -112,7 +112,7 @@ export async function POST(req: Request) {
     end,
     location: { lat: emp.office.lat, lng: emp.office.lng, label: "Carbone" },
   } as never);
-  const out = await postCharge({ phone: b.phone, merchant: "Carbone", category: "restaurant", amount: DINNER_TOTAL, items: DINNER, timestamp: now });
+  const out = await postCharge({ phone: b.phone, merchant: "Carbone", category: "restaurant", amount: DINNER_TOTAL, items: DINNER, scoreCart: false, timestamp: now });
   const txId = out.json.transaction?.id;
   if (txId && out.json.transaction?.status === "unsure") await handleReply(b.phone, "Y", { channel: "sms", transactionId: txId });
   return NextResponse.json({ ...out.json, transactionId: txId }, { status: out.status });

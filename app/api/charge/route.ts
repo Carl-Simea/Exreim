@@ -34,6 +34,9 @@ const ChargeBody = z.object({
   timestamp: z.string().optional(),
   // demo checkout: in DEMO_MODE the charge always lands in "unsure" so the Y/N text fires
   demo: z.boolean().optional(),
+  // false: the cart goes to policy (line-item cuts) but not to scoring, e.g. a client dinner whose
+  // bill has wine on it is still a work dinner because of the calendar, not the basket
+  scoreCart: z.boolean().optional(),
   // itemized carts (e.g. /checkout) count as the receipt: no photo needed
   items: z
     .array(
@@ -91,7 +94,8 @@ export async function POST(req: Request) {
   if (body.items?.length) {
     ctx.receipts = [
       ...(ctx.receipts ?? []),
-      { merchant: tx.merchant, amount: tx.amount, timestamp: tx.timestamp, items: body.items },
+      // scoreCart:false -> scoring knows a matching receipt exists, but not what's on it
+      { merchant: tx.merchant, amount: tx.amount, timestamp: tx.timestamp, ...(body.scoreCart === false ? {} : { items: body.items }) },
     ];
   }
   const score = scoreTransaction(tx, ctx);
