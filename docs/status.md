@@ -2,6 +2,13 @@
 
 Branch `integration` → merged into `main` (Vercel deploys main).
 
+## 2026-12-05 17:55 UTC (re-merge #2)
+
+New: agent-a only (Oasis UI private rows + unseal, Oasis ROFL scorer service/Dockerfile, sponsors.md sections). Merged clean.
+Build passes, tsc clean, tests 156/156, zero-key e2e 9/9, HTTP loop green (checkout → unsure → Y → snacks cut →
+approve → paid $19.63 → Monk rebill → money flow 19.63 out / 19.63 back), all pages 200. Nothing newly broken.
+Still mocked: same list as below. Open risk unchanged: set `MONGODB_URI` on Vercel.
+
 ## 2026-12-05 17:40 UTC (re-merge #1)
 
 New: agent-a (Oasis redacted personal charges, Coder template, time-series activity chart, after() fallback),
