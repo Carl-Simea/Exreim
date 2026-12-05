@@ -36,6 +36,8 @@ Around that core:
 - **Backtest.** Replay 60 days of real charges against any policy draft and see what would have been paid, cut, or flagged
   before you publish it.
 - **Time machine.** Every decision is snapshotted (Archil) and can be replayed exactly. Auditors love this.
+- **Private by default.** Charges the agent calls personal are scored inside an Oasis ROFL enclave and sealed. The company
+  sees amount and date, nothing about where you were or what you bought.
 - **Live dashboard** on MongoDB change streams: charges land, get tagged, and get paid in front of you.
 
 ## How we built it
@@ -110,5 +112,7 @@ Around that core:
 - Nimble
 - Archil
 - Monk
+- Oasis (ROFL)
+- Coder
 - Zod
 - Vercel

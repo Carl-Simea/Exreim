@@ -69,6 +69,10 @@ Ramp, Brex and Expensify do corporate cards and receipt matching. They still nee
 mostly cover company cards. We go after reimbursements on personal cards and remove the submit step entirely: the agent
 decides and pays, and only asks when it has to.
 
+**Doesn't this mean my company watches all my spending?**
+No. Charges scored personal are handled inside an Oasis enclave and stored sealed. The company sees amount and date only;
+the employee can open their own details.
+
 **Who pays for it?**
 The company, per active employee per month, like other spend tools. Pitch to finance: fewer reports to review, no receipt
 chasing, client spend automatically rebilled.
@@ -84,4 +88,5 @@ the location and past answers together, and when they disagree we ask.
 **What did the sponsors actually do?**
 MongoDB is the whole backend and the live dashboard. Gemini compiles policy and reads receipts. Twilio is the Y/N text.
 Stripe and Coinbase pay out. You.com identifies merchants. Cognee builds the client graph for rebills. Nimble checks hotel
-prices. Archil snapshots decisions. Monk exports payouts and invoices clients.
+prices. Archil snapshots decisions. Monk exports payouts and invoices clients. Oasis keeps personal charges private: they're
+scored in an enclave and sealed, so your employer never sees your weekend. Coder runs the scoring agent in a governed workspace.

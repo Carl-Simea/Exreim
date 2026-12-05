@@ -86,6 +86,7 @@ flowchart LR
 | **Nimble** | Live hotel and flight prices + per diem, so "is this fair?" uses the real market | `lib/sponsors/nimble.ts` |
 | **Archil** | Snapshots every decision so it can be replayed exactly; sandboxed backtests | `lib/sponsors/archil.ts` |
 | **Monk** | Exports each payout as a finance-ops payable, invoices clients for billable spend | `lib/sponsors/monk.ts` |
+| **Oasis** | Personal charges are scored in a ROFL confidential enclave; details are sealed so the company only sees amount + date | `lib/sponsors/oasis.ts` |
 | **Coder** | One-click governed workspace: full stack + the scoring agent evaluated in isolation, results as workspace metadata | `coder/main.tf` |
 
 Every adapter falls back to a realistic mock when its key is missing, so the app always runs. More in [docs/sponsors.md](docs/sponsors.md).
@@ -150,7 +151,7 @@ just `MONGODB_URI`. The dashboard badge says "mock" when an adapter is mocked.
 | `NIMBLE_API_KEY`, `NIMBLE_BASE_URL`, `GSA_API_KEY` | Nimble / per diem | live market + GSA rates |
 | `ARCHIL_*` | Archil | sandboxed policy runner |
 | `MONK_EXPORT_URL`, `MONK_API_KEY`, `MONK_AR_INVOICE_URL` | Monk | finance export + client rebills |
-| `OASIS_ROFL_URL`, `OASIS_ROFL_APP_ID`, `OASIS_PRIVATE_KEY`, `OASIS_SEAL_SECRET` | Oasis | reserved: confidential scoring of personal charges (not wired yet) |
+| `OASIS_ROFL_URL`, `OASIS_ROFL_APP_ID`, `OASIS_PRIVATE_KEY`, `OASIS_SEAL_SECRET` | Oasis | confidential scoring of personal charges (ROFL enclave; local seal in mock mode) |
 
 ## Deploy (Vercel)
 
