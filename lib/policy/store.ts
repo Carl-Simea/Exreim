@@ -13,7 +13,7 @@ import { PolicyRules } from "./types";
 const StoredDoc = z.object({
   text: z.string(),
   rules: PolicyRules,
-  source: z.enum(["gemini", "fallback", "default"]).catch("gemini"),
+  source: z.enum(["gemini", "local", "fallback", "default"]).catch("gemini"),
   warnings: z.array(z.object({ rule: z.string().nullable(), message: z.string() })).optional(),
   updatedAt: z.string().optional(),
 });
@@ -21,7 +21,7 @@ const StoredDoc = z.object({
 export type StoredPolicy = {
   text: string;
   rules: PolicyRules;
-  source: "gemini" | "fallback" | "default";
+  source: "gemini" | "local" | "fallback" | "default";
   warnings: PolicyWarning[];
   updatedAt: string;
 };

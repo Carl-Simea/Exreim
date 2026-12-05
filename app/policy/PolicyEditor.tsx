@@ -1,220 +1,174 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { evaluate as checkPolicy } from "@/lib/policy/engine";
-import type { LineItem, PolicyRules, Transaction } from "@/lib/policy/types";
+import { motion } from "framer-motion";
+import Link from "next/link";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { Card, PoweredBy, TimeAgo } from "@/app/components/ui";
+import { lintPolicy } from "@/lib/policy/lint";
+import { compileLocally } from "@/lib/policy/local-compile";
 import type { StoredPolicy } from "@/lib/policy/store";
-import { recompilePolicy } from "./actions";
+import { publishPolicy, refreshRates } from "./actions";
+import { RuleCards, type PerDiemView } from "./_components/RuleCards";
 
-type Sample = { label: string; tx: Transaction; items: LineItem[] };
+const SOURCE: Record<StoredPolicy["source"], string> = {
+  gemini: "Compiled by Gemini",
+  local: "Compiled locally",
+  fallback: "Default rules",
+  default: "Default rules",
+};
+const EPOCH = new Date(0).toISOString();
 
-const SAMPLES: Sample[] = [
-  {
-    label: "Team dinner",
-    tx: { amount: 54, merchant: "Joe's Grill" },
-    items: [
-      { name: "Burger", quantity: 1, price: 18 },
-      { name: "Salmon", quantity: 1, price: 20 },
-      { name: "Beer", quantity: 2, price: 12 },
-      { name: "Ginger Ale", quantity: 1, price: 4 },
-    ],
-  },
-  {
-    label: "Hotel night",
-    tx: { amount: 312, merchant: "Hilton Garden Inn", nights: 1 },
-    items: [{ name: "King room, 1 night", quantity: 1, price: 312 }],
-  },
-  {
-    label: "CVS supplies",
-    tx: { amount: 34.51, merchant: "CVS Pharmacy" },
-    items: [
-      { name: "Toilet Paper 12pk", quantity: 1, price: 14.2 },
-      { name: "Hand Soap", quantity: 2, price: 8.98 },
-      { name: "Printer Paper", quantity: 1, price: 8.99 },
-    ],
-  },
-];
-
-const usd = (n: number) => `$${n.toFixed(2)}`;
-const limitLabel: Record<string, string> = { per_day: "/ day", per_transaction: "/ purchase", per_night: "/ night" };
-
-export default function PolicyEditor({ initial }: { initial: StoredPolicy }) {
+export default function PolicyEditor({ initial, perDiem: initialPerDiem, geminiLive }: { initial: StoredPolicy; perDiem: PerDiemView; geminiLive: boolean }) {
   const [text, setText] = useState(initial.text);
-  const [policy, setPolicy] = useState(initial);
-  const [error, setError] = useState<string | undefined>();
-  const [pending, startTransition] = useTransition();
-  const [sampleIdx, setSampleIdx] = useState(0);
+  const [live, setLive] = useState(initial);
+  const [note, setNote] = useState<string | null>(null);
+  const [perDiem, setPerDiem] = useState(initialPerDiem);
+  const [publishing, startPublish] = useTransition();
+  const [refreshing, startRefresh] = useTransition();
+  const [debounced, setDebounced] = useState(text);
 
-  const dirty = text.trim() !== policy.text.trim();
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(text), 250);
+    return () => clearTimeout(t);
+  }, [text]);
 
-  function recompile() {
-    startTransition(async () => {
+  const dirty = text.trim() !== live.text.trim();
+  // Instant preview while typing: the deterministic parser runs in the browser (<1ms).
+  // Publishing recompiles on the server with Gemini.
+  const preview = useMemo(() => {
+    if (!dirty) return null;
+    const { rules, matched } = compileLocally(debounced);
+    return matched > 0 ? { rules, warnings: lintPolicy(debounced, rules) } : null;
+  }, [debounced, dirty]);
+
+  const shown = preview ?? { rules: live.rules, warnings: live.warnings };
+
+  function publish() {
+    setNote(null);
+    startPublish(async () => {
       try {
-        const res = await recompilePolicy(text);
-        setPolicy(res);
-        setError(res.error);
+        const r = await publishPolicy(text);
+        setLive(r);
+        setText(r.text);
+        setNote(
+          r.source === "gemini"
+            ? `Compiled by Gemini in ${(r.ms / 1000).toFixed(1)}s and published.`
+            : `Published with the ${r.source === "local" ? "local parser" : "default rules"}${r.error ? ` (Gemini: ${r.error})` : ""}.`,
+        );
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Recompile failed");
+        setNote(e instanceof Error ? e.message : "Couldn't publish. Try again.");
+      }
+    });
+  }
+
+  function refresh() {
+    startRefresh(async () => {
+      try {
+        const r = await refreshRates();
+        setPerDiem(r);
+        if (r.log.length) setNote(r.log.join(" · "));
+      } catch {
+        setNote("Couldn't refresh per diem rates. Using the last known ones.");
       }
     });
   }
 
   return (
-    <main className="min-h-screen bg-zinc-50 text-zinc-900">
-      <div className="mx-auto max-w-5xl px-5 py-10 sm:py-14">
-        <header className="mb-8">
-          <p className="text-xs font-semibold uppercase tracking-widest text-emerald-600">Instant reimbursement</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">Expense policy</h1>
-          <p className="mt-2 text-zinc-500">Write it like you&apos;d say it. We turn it into rules every card swipe is checked against.</p>
-        </header>
+    <main className="relative mx-auto max-w-6xl px-5 pb-24 pt-10 sm:px-8 sm:pt-14">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-[12px] font-medium uppercase tracking-[0.16em] text-emerald-400/90">Policy</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-zinc-50 sm:text-[34px]">Expense policy</h1>
+          <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-zinc-400">
+            Write it the way you&apos;d say it. Every charge is checked against the rules on the right, in code. The model only translates the words.
+          </p>
+        </div>
+        <Link href="/backtest" className="rounded-xl px-3.5 py-2 text-sm text-zinc-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.04] hover:text-white">
+          Backtest last 60 days →
+        </Link>
+      </header>
 
-        <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
-          {/* editor */}
-          <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
-            <label htmlFor="policy" className="text-sm font-medium text-zinc-700">Policy</label>
+      <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-8">
+        {/* English */}
+        <div className="lg:sticky lg:top-8 lg:self-start">
+          <Card className="p-1.5">
+            <div className="flex items-center justify-between px-3.5 pb-1 pt-3">
+              <label htmlFor="policy" className="text-[13px] font-medium text-zinc-300">
+                In plain English
+              </label>
+              <span className="text-[11px] text-zinc-500">
+                {live.updatedAt === EPOCH ? (
+                  "Default policy"
+                ) : (
+                  <>
+                    Published <TimeAgo iso={live.updatedAt} />
+                  </>
+                )}
+              </span>
+            </div>
             <textarea
               id="policy"
               value={text}
               onChange={(e) => setText(e.target.value)}
-              rows={6}
-              className="mt-2 w-full resize-y rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-[15px] leading-relaxed outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/10"
-              placeholder="Meals $75/day, no alcohol, hotels under $250, supplies under $100"
+              rows={12}
+              spellCheck={false}
+              className="block w-full resize-y rounded-xl bg-transparent px-3.5 py-3 text-[15px] leading-[1.7] text-zinc-100 outline-none placeholder:text-zinc-600"
+              placeholder="Meals $75/day, no alcohol, hotels under $250 a night…"
             />
-            <div className="mt-3 flex items-center justify-between gap-3">
-              <SourceChip source={policy.source} pending={pending} />
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.05] px-3.5 py-3">
+              <div className="flex items-center gap-2">
+                <span className={`inline-flex items-center gap-1.5 text-[12px] ${dirty ? "text-amber-200" : "text-zinc-500"}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${dirty ? "bg-amber-300" : live.source === "gemini" ? "bg-emerald-400" : "bg-zinc-500"}`} />
+                  {dirty ? "Unpublished changes" : SOURCE[live.source]}
+                </span>
+                <PoweredBy by="Gemini" mock={!geminiLive} />
+              </div>
               <button
-                onClick={recompile}
-                disabled={pending}
-                className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-60"
+                onClick={publish}
+                disabled={publishing}
+                className="inline-flex h-9 items-center gap-2 rounded-xl bg-emerald-400 px-4 text-[13px] font-semibold text-emerald-950 shadow-[0_0_0_1px_rgba(52,211,153,0.4),0_8px_24px_-8px_rgba(52,211,153,0.5)] transition hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-70"
               >
-                {pending && <Spinner />}
-                {pending ? "Compiling…" : dirty ? "Recompile policy" : "Recompile"}
+                {publishing && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-emerald-950/30 border-t-emerald-950" />}
+                {publishing ? "Compiling…" : dirty ? "Compile & publish" : "Recompile"}
               </button>
             </div>
-            {error && policy.source === "fallback" && (
-              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                Couldn&apos;t compile with Gemini, using default rules. ({error})
-              </p>
+          </Card>
+
+          {note && (
+            <motion.p key={note} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="mt-3 px-1 text-[13px] leading-relaxed text-zinc-400">
+              {note}
+            </motion.p>
+          )}
+
+          <div className="mt-6 grid grid-cols-3 gap-3 px-1 text-[11px] text-zinc-500">
+            <Fact label="Rules" value={String(shown.rules.categories.length + shown.rules.exclusions.length + 5)} />
+            <Fact label="Warnings" value={String(shown.warnings.length)} tone={shown.warnings.length ? "warn" : "ok"} />
+            <Fact label="Decides money" value="Code" />
+          </div>
+        </div>
+
+        {/* Rules */}
+        <div>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-[13px] font-medium text-zinc-300">{preview ? "Preview (not published yet)" : "What the agent enforces"}</h2>
+            {shown.rules.perDiem && (
+              <button onClick={refresh} disabled={refreshing} className="text-[12px] text-zinc-500 transition hover:text-zinc-200 disabled:opacity-50">
+                {refreshing ? "Pulling rates…" : "Refresh per diem"}
+              </button>
             )}
-
-            <h2 className="mt-7 text-sm font-medium text-zinc-700">Compiled rules</h2>
-            <RulesView rules={policy.rules} />
-          </section>
-
-          {/* try it */}
-          <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
-            <h2 className="text-sm font-medium text-zinc-700">Try it</h2>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {SAMPLES.map((s, i) => (
-                <button
-                  key={s.label}
-                  onClick={() => setSampleIdx(i)}
-                  className={`rounded-full px-3 py-1.5 text-sm transition ${
-                    i === sampleIdx ? "bg-emerald-600 text-white" : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            <TryIt sample={SAMPLES[sampleIdx]} rules={policy.rules} />
-          </section>
+          </div>
+          <RuleCards rules={shown.rules} warnings={shown.warnings} perDiem={perDiem} />
         </div>
       </div>
     </main>
   );
 }
 
-function TryIt({ sample, rules }: { sample: Sample; rules: PolicyRules }) {
-  const result = useMemo(() => checkPolicy(sample.tx, sample.items, rules), [sample, rules]);
-  const excludedNames = new Set(result.excluded.map((e) => e.item));
-  const full = result.approvedAmount >= sample.tx.amount;
-
+function Fact({ label, value, tone }: { label: string; value: string; tone?: "warn" | "ok" }) {
   return (
-    <div className="mt-4">
-      <div className="rounded-xl border border-dashed border-zinc-300 p-4 font-mono text-sm">
-        <div className="mb-2 flex justify-between font-semibold">
-          <span>{sample.tx.merchant}</span>
-          <span className="text-xs font-normal text-zinc-400">{result.category ?? "uncategorized"}</span>
-        </div>
-        {sample.items.map((li) => {
-          const label = li.quantity > 1 ? `${li.quantity}× ${li.name}` : li.name;
-          const out = excludedNames.has(label);
-          return (
-            <div key={label} className={`flex justify-between py-0.5 ${out ? "text-red-500 line-through" : ""}`}>
-              <span>{label}</span>
-              <span>{usd(li.price)}</span>
-            </div>
-          );
-        })}
-        <div className="mt-2 flex justify-between border-t border-zinc-200 pt-2 font-semibold">
-          <span>Total charged</span>
-          <span>{usd(sample.tx.amount)}</span>
-        </div>
-      </div>
-
-      <div className={`mt-4 rounded-xl p-4 ${full ? "bg-emerald-50" : "bg-amber-50"}`}>
-        <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">Reimbursed instantly</p>
-        <p className={`mt-1 text-3xl font-semibold tabular-nums ${full ? "text-emerald-700" : "text-amber-700"}`}>
-          {usd(result.approvedAmount)}
-          <span className="ml-2 text-base font-normal text-zinc-400">of {usd(sample.tx.amount)}</span>
-        </p>
-        {result.excluded.length > 0 && (
-          <ul className="mt-3 space-y-1 text-sm text-zinc-700">
-            {result.excluded.map((e) => (
-              <li key={e.item} className="flex gap-2">
-                <span className="text-red-500">✕</span>
-                <span>
-                  <b className="font-medium">{e.item}</b> excluded: {e.reason}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+    <div>
+      <p className="uppercase tracking-wider">{label}</p>
+      <p className={`mt-1 text-lg font-semibold tabular-nums ${tone === "warn" ? "text-amber-200" : tone === "ok" ? "text-emerald-300" : "text-zinc-100"}`}>{value}</p>
     </div>
   );
-}
-
-function RulesView({ rules }: { rules: PolicyRules }) {
-  return (
-    <div className="mt-2 space-y-2">
-      {rules.categories.map((c) => (
-        <div key={c.name} className="flex items-center justify-between rounded-xl bg-zinc-50 px-4 py-3">
-          <div>
-            <p className="font-medium capitalize">{c.name}</p>
-            <p className="mt-0.5 line-clamp-1 text-xs text-zinc-400">{c.keywords.slice(0, 8).join(", ")}</p>
-          </div>
-          <p className="shrink-0 text-right font-semibold tabular-nums">
-            {c.limit == null ? "No cap" : usd(c.limit)}
-            {c.limit != null && <span className="ml-1 text-xs font-normal text-zinc-400">{limitLabel[c.limitType]}</span>}
-          </p>
-        </div>
-      ))}
-      {rules.exclusions.map((x) => (
-        <div key={x.label} className="flex items-center justify-between rounded-xl bg-red-50 px-4 py-3">
-          <div>
-            <p className="font-medium capitalize text-red-700">No {x.label}</p>
-            <p className="mt-0.5 line-clamp-1 text-xs text-red-400">{x.keywords.slice(0, 8).join(", ")}</p>
-          </div>
-          <p className="text-xs font-semibold uppercase text-red-600">Excluded</p>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function SourceChip({ source, pending }: { source: StoredPolicy["source"]; pending: boolean }) {
-  if (pending) return <span className="text-xs text-zinc-400">Asking Gemini…</span>;
-  const map = {
-    gemini: ["bg-emerald-50 text-emerald-700", "Compiled by Gemini"],
-    fallback: ["bg-amber-50 text-amber-700", "Default rules (fallback)"],
-    default: ["bg-zinc-100 text-zinc-600", "Default rules"],
-  } as const;
-  const [cls, label] = map[source];
-  return <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${cls}`}>{label}</span>;
-}
-
-function Spinner() {
-  return <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />;
 }

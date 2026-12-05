@@ -1,12 +1,13 @@
 import { DEFAULT_RULES } from "./defaults";
 import { geminiJson } from "./gemini";
 import { lintPolicy, type PolicyWarning } from "./lint";
+import { compileLocally } from "./local-compile";
 import { PolicyRules } from "./types";
 
 export type CompileResult = {
   rules: PolicyRules;
-  /** "gemini" if the model produced valid rules, "fallback" if we used the defaults */
-  source: "gemini" | "fallback";
+  /** "gemini": model; "local": deterministic parser (no key / model failed); "fallback": hardcoded defaults */
+  source: "gemini" | "local" | "fallback";
   /** ambiguity warnings: model assumptions + deterministic lint */
   warnings: PolicyWarning[];
   error?: string;
@@ -54,17 +55,19 @@ Policy:
 """`;
 
 /**
- * Plain-English policy -> validated PolicyRules via Gemini.
- * Never throws: on any failure it returns the hardcoded defaults with source "fallback".
+ * Plain-English policy -> validated PolicyRules.
+ * Gemini first; if the key is missing or the output fails validation, the deterministic
+ * local parser; if that finds nothing, the hardcoded defaults. Never throws.
  */
 export async function compilePolicy(policyText: string): Promise<CompileResult> {
   const text = policyText.trim();
-  const fallback = (error: string): CompileResult => ({
-    rules: DEFAULT_RULES,
-    source: "fallback",
-    warnings: lintPolicy(text, DEFAULT_RULES),
-    error,
-  });
+  const fallback = (error: string): CompileResult => {
+    const local = compileLocally(text);
+    if (local.matched > 0 && local.rules.categories.length > 0) {
+      return { rules: local.rules, source: "local", warnings: lintPolicy(text, local.rules), error };
+    }
+    return { rules: DEFAULT_RULES, source: "fallback", warnings: lintPolicy(text, DEFAULT_RULES), error };
+  };
   if (!text) return fallback("empty policy");
 
   try {
