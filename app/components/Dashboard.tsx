@@ -283,6 +283,7 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
 
   const pages = [
     { href: "/demo", label: "Live demo" },
+    { href: "/cash", label: "Cash receipt" },
     { href: "/policy", label: "Policy" },
     { href: "/rebills", label: "Rebills" },
     { href: "/backtest", label: "Backtest" },

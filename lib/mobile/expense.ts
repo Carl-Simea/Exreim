@@ -2,7 +2,7 @@
 // Money rule, in code: only an UNEDITED server-side vision scan of a CARD charge may auto-pay.
 // Cash, hand-typed and edited receipts always wait for a manager (nothing else proves them).
 import { z } from "zod";
-import { LineItem } from "@/lib/policy/types";
+import { LineItem, type Excluded } from "@/lib/policy/types";
 import type { Receipt } from "@/lib/policy/receipt";
 import type { Employee, Transaction } from "@/lib/types";
 import { deps } from "@/lib/payout/deps";
@@ -34,7 +34,7 @@ export const ExpenseInput = z.object({
 export type ExpenseInput = z.infer<typeof ExpenseInput>;
 
 export type ExpenseResult =
-  | { ok: true; status: "paid" | "needs_approval" | "rejected" | "failed" | "in_progress" | "duplicate"; total: number; approved: number; message: string; review: string[] }
+  | { ok: true; status: "paid" | "needs_approval" | "rejected" | "failed" | "in_progress" | "duplicate"; total: number; approved: number; message: string; review: string[]; excluded?: Excluded[] }
   | { ok: false; error: string; code: number };
 
 const cents = (n: number) => Math.round(n * 100);
@@ -124,7 +124,7 @@ async function cashExpense(input: ExpenseInput, employee: Employee, total: numbe
     employeeId: employee.id,
     tier: "work",
     score: 0.5,
-    reason: "Cash receipt submitted from the app.",
+    reason: "Paid in cash. Receipt lines checked against policy.",
     signals: review,
     createdAt: now,
   });
@@ -205,5 +205,5 @@ async function hold(input: ExpenseInput, tx: Transaction, employee: Employee, re
   }
   if (covered) await requestApproval(row, tx, employee);
   else await c.transactions.updateOne({ id: tx.id }, { $set: { status: "rejected" } });
-  return { ok: true, status: covered ? "needs_approval" : "rejected", total: tx.amount, approved, message: checked.message, review };
+  return { ok: true, status: covered ? "needs_approval" : "rejected", total: tx.amount, approved, message: checked.message, review, excluded: checked.excluded };
 }
