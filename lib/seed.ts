@@ -19,14 +19,15 @@ import type {
   Transaction,
 } from "./types";
 import { scoreTransaction } from "./scoring";
-import { toScoringContext } from "./context";
+import { buildContext } from "./context";
 import { checkPolicy } from "./policy/check";
 import { DEFAULT_RULES } from "./policy/defaults";
+import { NY, CHI, zoned, todayNY } from "./time";
+
+export { NY, CHI, zoned, todayNY };
 
 // ---------- places ----------
 
-export const NY = "America/New_York";
-export const CHI = "America/Chicago";
 export const OFFICE = { lat: 40.7549, lng: -73.984, city: "New York, NY" }; // Midtown
 export const CHICAGO_HOTEL = { lat: 41.8723, lng: -87.6243 };
 export const CHICAGO_CLIENT = { lat: 41.8789, lng: -87.6359 }; // West Loop
@@ -85,32 +86,6 @@ export function mulberry32(seed: number) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** Wall-clock time in a timezone -> real Date. `day` is a UTC-midnight date for that calendar day. */
-export function zoned(day: Date, hour: number, minute: number, tz: string): Date {
-  const guess = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour, minute));
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: tz,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-      .formatToParts(guess)
-      .map((p) => [p.type, p.value]),
-  );
-  const asIfUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
-  return new Date(guess.getTime() - (asIfUtc - guess.getTime()));
-}
-
-/** Today's calendar date in New York, as a UTC-midnight Date (for use with zoned()). */
-export function todayNY(now = new Date()): Date {
-  const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: NY }).format(now);
-  return new Date(`${ymd}T00:00:00Z`);
 }
 
 const DAY_MS = 86_400_000;
@@ -340,10 +315,12 @@ export function buildSeedData(now = new Date()): SeedData {
   for (const emp of EMPLOYEES) {
     const events = calendar.filter((e) => e.employeeId === emp.id);
     const rcpts = receipts.filter((r) => r.employeeId === emp.id);
-    const learned: { merchant: string; answer: string }[] = [];
+    const charges = transactions.filter((t) => t.employeeId === emp.id);
+    const answered: Feedback[] = [];
 
-    for (const tx of transactions.filter((t) => t.employeeId === emp.id)) {
-      const ctx = toScoringContext(emp, events, learned, rcpts);
+    for (const tx of charges) {
+      // same builder the live app and agent B's eval use; asOf = only what was known then
+      const ctx = buildContext({ employee: emp, events, charges, receipts: rcpts, feedback: answered }, tx.timestamp);
       const s = scoreTransaction(tx, ctx);
       const t0 = new Date(tx.timestamp).getTime();
       const createdAt = t0 + int(1, 4) * 1000;
@@ -365,8 +342,9 @@ export function buildSeedData(now = new Date()): SeedData {
       } else if (s.tier === "unsure") {
         const answer = truth.get(tx)!;
         const answeredAt = createdAt + int(2, 55) * 60_000;
-        feedback.push({ transactionId: tx.id, employeeId: emp.id, answer, channel: "sms", createdAt: iso(answeredAt) });
-        learned.push({ merchant: tx.merchant, answer });
+        const fb: Feedback = { transactionId: tx.id, employeeId: emp.id, answer, channel: "sms", createdAt: iso(answeredAt) };
+        feedback.push(fb);
+        answered.push(fb);
         if (answer === "work") payAt = answeredAt + int(2, 6) * 1000;
       }
 
@@ -410,6 +388,9 @@ export const SEEDED_COLLECTIONS = [
   "feedback",
   "payouts",
   "messages",
+  "receipt_requests",
+  "monk_exports",
+  "rate_limits",
 ] as const;
 
 /** Wipe every app collection and write fresh demo data. */

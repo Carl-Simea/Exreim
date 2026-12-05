@@ -8,6 +8,7 @@ import type {
   Feedback,
   Transaction,
 } from "./types";
+import type { LedgerRow } from "./payout/ledger";
 
 const DEFAULT_DB = "reimburse";
 
@@ -18,7 +19,18 @@ export function getClient(): Promise<MongoClient> {
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error("MONGODB_URI is not set (see .env.example)");
   if (!globalForMongo._mongoClient) {
-    globalForMongo._mongoClient = new MongoClient(uri).connect();
+    // Small pool + fast fail: serverless functions each hold a client, and a bad URI
+    // should show the setup screen in seconds instead of hanging the request.
+    globalForMongo._mongoClient = new MongoClient(uri, {
+      maxPoolSize: 10,
+      serverSelectionTimeoutMS: 5000,
+      appName: "instant-reimbursement",
+    })
+      .connect()
+      .catch((err) => {
+        globalForMongo._mongoClient = undefined; // let the next request retry
+        throw err;
+      });
   }
   return globalForMongo._mongoClient;
 }
@@ -48,6 +60,7 @@ export async function collections() {
     calendar: db.collection<CalendarEvent>("calendar"),
     receipts: db.collection<EmailReceipt>("receipts"),
     messages: db.collection<SmsLog>("messages"),
+    payouts: db.collection<LedgerRow>("payouts"),
   };
 }
 

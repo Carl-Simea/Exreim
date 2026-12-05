@@ -1,89 +1,82 @@
-import type { CategoryRule, LineItem, PolicyResult, PolicyRules, Transaction } from "./types";
-
-const round = (n: number) => Math.round(n * 100) / 100;
-const usd = (n: number) => `$${n.toFixed(2)}`;
-
-/** Whole-word match, tolerant of plurals: "beer" hits "Beers" but "gin" misses "ginger". */
-function hits(text: string, keyword: string): boolean {
-  const k = keyword.toLowerCase().trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  if (!k) return false;
-  return new RegExp(`(^|[^a-z0-9])${k}(s|es)?([^a-z0-9]|$)`, "i").test(text);
-}
-
-/** Pick the policy category with the most keyword hits on merchant + tx category. */
-export function matchCategory(tx: Pick<Transaction, "merchant" | "category">, rules: PolicyRules): CategoryRule | null {
-  const hay = `${tx.merchant ?? ""} ${tx.category ?? ""}`;
-  let best: CategoryRule | null = null;
-  let bestScore = 0;
-  for (const c of rules.categories) {
-    const score = [c.name, ...c.keywords].filter((k) => hits(hay, k)).length;
-    if (score > bestScore) {
-      best = c;
-      bestScore = score;
-    }
-  }
-  return best;
-}
-
-function itemLabel(li: LineItem): string {
-  return li.quantity > 1 ? `${li.quantity}× ${li.name}` : li.name;
-}
-
 /**
- * Apply policy to a transaction.
- * 1. Drop line items that hit an exclusion (e.g. alcohol), subtracting their price from the total.
- * 2. Cap what's left at the matched category's limit.
+ * checkPolicy: the entry point other agents call.
  *
- * $54 dinner with 2 beers ($12) => approvedAmount 42, excluded [{ item: "2× Beer", reason: "alcohol not reimbursable per policy" }]
+ *   // sync, you pass rules (and optionally running context)
+ *   checkPolicy(tx, lineItems, rules, ctx?) -> PolicyResult
+ *
+ *   // async, loads the active policy + this employee's recent charges from Mongo
+ *   await checkPolicy(tx)            -> PolicyResult
+ *   await checkPolicy(tx, lineItems) -> PolicyResult   (e.g. after parseReceipt)
+ *
+ * PolicyResult has `allowed` (pay now?), `approvedAmount`, `reason` (SMS-ready),
+ * `status` ("approved" | "partial" | "flagged" | "rejected"), `needsReceipt`, `excluded`, `flags`.
+ * $54 dinner with 2 beers ($12) => approvedAmount 42, excluded [{ item: "2× Beer", reason: "alcohol is never reimbursed" }]
+ *
+ * Server-only (the async path touches Mongo). Client components import ./engine instead.
  */
+import { cityFromName } from "./cities";
+import { evaluate } from "./engine";
+import { runLedger, type EmployeeInfo, type LedgerTx } from "./ledger";
+import { getActiveRules } from "./store";
+import type { LineItem, PolicyContext, PolicyResult, PolicyRules, PolicyTx } from "./types";
+
+export { evaluate, matchCategory } from "./engine";
+
+export function checkPolicy(tx: PolicyTx, lineItems: LineItem[] | undefined, rules: PolicyRules, ctx?: PolicyContext): PolicyResult;
+export function checkPolicy(tx: PolicyTx, lineItems?: LineItem[]): Promise<PolicyResult>;
 export function checkPolicy(
-  tx: Transaction,
-  lineItems: LineItem[],
-  rules: PolicyRules,
-): PolicyResult & { message: string } {
-  const excluded: PolicyResult["excluded"] = [];
-  let approved = Math.max(0, tx.amount);
-
-  for (const li of lineItems) {
-    const rule = rules.exclusions.find((x) => x.keywords.some((k) => hits(li.name, k)));
-    if (!rule) continue;
-    approved -= li.price;
-    excluded.push({ item: itemLabel(li), reason: `${rule.label} not reimbursable per policy` });
-  }
-  approved = Math.max(0, round(approved));
-
-  const category = matchCategory(tx, rules);
-  if (category && category.limit != null) {
-    let cap = category.limit;
-    let unit = "per transaction";
-    if (category.limitType === "per_day") {
-      cap = Math.max(0, category.limit - (tx.spentTodayInCategory ?? 0));
-      unit = "/day";
-    } else if (category.limitType === "per_night") {
-      cap = category.limit * Math.max(1, tx.nights ?? 1);
-      unit = "/night";
-    }
-    cap = round(cap);
-    if (approved > cap) {
-      excluded.push({
-        item: `${usd(approved - cap)} over limit`,
-        reason: `${category.name} capped at ${usd(category.limit)}${unit === "per transaction" ? " per transaction" : unit}`,
-      });
-      approved = cap;
-    }
-  }
-
-  approved = round(approved);
-  return {
-    approvedAmount: approved,
-    excluded,
-    category: category?.name ?? null,
-    message: summarize(tx.amount, approved, excluded),
-  };
+  tx: PolicyTx,
+  lineItems?: LineItem[],
+  rules?: PolicyRules,
+  ctx?: PolicyContext,
+): PolicyResult | Promise<PolicyResult> {
+  if (rules) return evaluate(tx, lineItems, rules, ctx);
+  return checkLive(tx, lineItems);
 }
 
-function summarize(total: number, approved: number, excluded: PolicyResult["excluded"]): string {
-  if (excluded.length === 0) return `${usd(approved)} approved in full.`;
-  const why = excluded.map((e) => `${e.item} excluded (${e.reason})`).join("; ");
-  return `${usd(approved)} of ${usd(total)} approved. ${why}.`;
+const HISTORY_DAYS = 14;
+
+/** Active rules + the employee's last 2 weeks, so daily/trip totals and per diem work on live charges. */
+async function checkLive(tx: PolicyTx, lineItems?: LineItem[]): Promise<PolicyResult> {
+  const rules = await getActiveRules();
+  if (!process.env.MONGODB_URI || !tx.employeeId) return evaluate(tx, lineItems, rules);
+
+  try {
+    const { collections } = await import("@/lib/db");
+    const c = await collections();
+    const now = tx.timestamp ? Date.parse(tx.timestamp) : Date.now();
+    const since = new Date(now - HISTORY_DAYS * 86_400_000).toISOString();
+    const [employee, history] = await Promise.all([
+      c.employees.findOne({ id: tx.employeeId }),
+      c.transactions
+        .find({ employeeId: tx.employeeId, timestamp: { $gte: since } })
+        .sort({ timestamp: 1 })
+        .limit(500)
+        .toArray(),
+    ]);
+    const emp: EmployeeInfo = {
+      homeCity: cityFromName(employee?.office?.city) ?? "nyc",
+      timezone: employee?.timezone ?? "America/New_York",
+    };
+    const self: LedgerTx = {
+      ...tx,
+      id: tx.id ?? "__current__",
+      employeeId: tx.employeeId,
+      timestamp: tx.timestamp ?? new Date(now).toISOString(),
+    };
+    // Only charges that were actually paid count toward today's / the trip's totals.
+    const paid = new Set(history.filter((h) => h.status === "paid").map((h) => h.id));
+    const others = history.filter((h) => h.id !== self.id);
+    const rows = runLedger([...others, self], {
+      rules,
+      employees: { [self.employeeId]: emp },
+      include: (t) => t.id === self.id || paid.has(t.id),
+      itemsFor: (t) => (t.id === self.id ? lineItems : undefined),
+    });
+    const mine = rows.find((r) => r.tx.id === self.id);
+    return mine?.result ?? evaluate(tx, lineItems, rules);
+  } catch (e) {
+    console.error("[policy] live context failed, checking without history", e);
+    return evaluate(tx, lineItems, rules);
+  }
 }

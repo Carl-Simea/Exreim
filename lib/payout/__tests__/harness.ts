@@ -57,6 +57,8 @@ export function setup(opts: { stripeFails?: number } = {}) {
       return {
         ok: true,
         receipt: { merchant: "?", total: null, subtotal: null, tax: null, tip: null, items: [], ...receipt },
+        source: "mock" as const,
+        warnings: [],
       };
     },
   });

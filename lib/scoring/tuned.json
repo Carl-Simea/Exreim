@@ -1,0 +1,16 @@
+{
+  "weights": {
+    "calendar": 0.21,
+    "trip": 0.15,
+    "office": 0.05,
+    "merchantType": 0.37,
+    "feedback": 0.17,
+    "receipt": 0.05
+  },
+  "workThreshold": 0.48,
+  "unsureThreshold": 0.29,
+  "unconfirmedTripValue": 0.13,
+  "neutralFeedback": 0.25,
+  "learnAfter": 3,
+  "halfLifeDays": 60
+}

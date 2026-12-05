@@ -126,7 +126,7 @@ test("all-alcohol bill is not covered and says why", async () => {
   h.setReceipt({ total: 24, items: [{ name: "IPA", quantity: 3, price: 24 }] });
   await photo();
   assert.equal(h.tx(tx.id).status, "rejected");
-  assert.equal(h.lastTextTo(MAYA.phone), "$24.00 at The Tap Bar isn't covered by policy: 3 ipas excluded.");
+  assert.equal(h.lastTextTo(MAYA.phone), "$24.00 at The Tap Bar isn't covered by policy: the tap bar excluded.");
   assert.equal(h.payouts()[0].status, "rejected"); // audited even with $0
   assert.equal(h.stripeCalls.length, 0);
 });

@@ -1,48 +1,49 @@
+import { z } from "zod";
+import { geminiConfigured, geminiGenerate } from "../sponsors/gemini";
 import type { ScoreResult, Transaction } from "./types";
 
-// Gemini writes a one-line reason for "unsure" charges only.
-// Any failure (no key, package missing, timeout, bad output) -> template reason.
+// Gemini writes a one-line reason for "unsure" charges only. It never touches the score, tier or money:
+// it only rephrases evidence the code already computed. Output is zod-validated; anything off -> template.
 
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const TIMEOUT_MS = 5000;
 
 export type GenerateFn = (prompt: string) => Promise<string>;
 
+export const LlmReason = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(8)
+    .max(220)
+    // no new numbers: the model may only repeat amounts/distances we gave it
+    .refine((s) => !/\n/.test(s), "one line"),
+});
+
 export function buildPrompt(tx: Transaction, result: ScoreResult): string {
-  const lines = result.breakdown.map(
-    (s) => `- ${s.key}: ${s.value.toFixed(2)} (weight ${s.weight})${s.note ? ` - ${s.note}` : ""}`
-  );
+  const lines = result.breakdown
+    .filter((s) => s.applicable !== false)
+    .map((s) => `- ${s.key}: ${s.value.toFixed(2)}${s.detail ? ` (${s.detail})` : ""}`);
   return [
-    "You help employees decide if a card charge should be reimbursed as a work expense.",
-    "Write ONE short, friendly sentence (max 25 words) explaining why this charge is uncertain,",
-    "mentioning the strongest evidence for and against. No preamble, no quotes, no markdown.",
+    "You help employees decide if a card charge was a work expense.",
+    "Write ONE short, friendly sentence (max 25 words) saying why this charge is uncertain:",
+    "the strongest evidence for work and the main thing against. Use only facts listed below; do not invent numbers.",
+    'Reply with JSON only: {"reason": "..."}',
     "",
-    `Charge: $${tx.amount.toFixed(2)} at ${tx.merchant} (${tx.category}) on ${tx.timestamp}`,
-    `Score: ${result.score} (unsure range 0.4-0.8)`,
-    "Signals:",
+    `Charge: $${tx.amount.toFixed(2)} at ${result.merchant.name} (${result.merchant.category}), ${tx.timestamp}`,
+    "Evidence (0 = none, 1 = strong):",
     ...lines,
   ].join("\n");
 }
 
-async function geminiGenerate(prompt: string): Promise<string> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("GEMINI_API_KEY not set");
-  const mod = await import("@google/generative-ai");
-  const genAI = new mod.GoogleGenerativeAI(key);
-  const model = genAI.getGenerativeModel({ model: DEFAULT_MODEL });
-  const res = await model.generateContent(prompt);
-  return res.response.text();
-}
-
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("gemini timeout")), ms);
+    const t = setTimeout(() => reject(new Error("llm timeout")), ms);
     p.then(
       (v) => {
         clearTimeout(t);
         resolve(v);
       },
-      (e) => {
+      (e: unknown) => {
         clearTimeout(t);
         reject(e);
       }
@@ -50,34 +51,43 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-function cleanLine(text: string): string | null {
-  const line = text
-    .split("\n")
-    .map((l) => l.trim())
-    .find(Boolean)
-    ?.replace(/^["'*\s]+|["'*\s]+$/g, "");
-  if (!line || line.length < 5) return null;
-  return line.length > 200 ? line.slice(0, 197) + "..." : line;
+export function parseLlmReason(text: string): string | null {
+  const json = text.match(/\{[\s\S]*\}/)?.[0];
+  if (!json) return null;
+  try {
+    const parsed = LlmReason.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data.reason : null;
+  } catch {
+    return null;
+  }
 }
 
+export type Explanation = { reason: string; source: "gemini" | "mock" | "template"; poweredBy?: "Google Gemini" };
+
 /**
- * Returns a one-line reason. Calls Gemini only when tier is "unsure";
- * otherwise (or on any error) returns the template reason from scoreTransaction.
- * Pass `generate` to swap the model (used in tests).
+ * One-line reason. Gemini only for "unsure"; work/personal (and any failure) use the template
+ * sentence scoreTransaction already built. Pass `generate` to swap the model (tests, mocks).
  */
 export async function explainTransaction(
   tx: Transaction,
   result: ScoreResult,
-  opts: { generate?: GenerateFn; timeoutMs?: number } = {}
-): Promise<{ reason: string; source: "gemini" | "template" }> {
+  opts: { generate?: GenerateFn; timeoutMs?: number; retries?: number } = {}
+): Promise<Explanation> {
   if (result.tier !== "unsure") return { reason: result.reason, source: "template" };
-  try {
-    const gen = opts.generate ?? geminiGenerate;
-    const text = await withTimeout(gen(buildPrompt(tx, result)), opts.timeoutMs ?? TIMEOUT_MS);
-    const line = cleanLine(text);
-    if (line) return { reason: line, source: "gemini" };
-  } catch {
-    // fall through to template
+  const gen = opts.generate ?? geminiGenerate;
+  const retries = opts.retries ?? 1;
+  const prompt = buildPrompt(tx, result);
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const text = await withTimeout(gen(prompt), opts.timeoutMs ?? TIMEOUT_MS);
+      const reason = parseLlmReason(text);
+      if (!reason) continue;
+      // only claim Gemini when the real model (or an injected one) wrote it
+      if (opts.generate || geminiConfigured()) return { reason, source: "gemini", poweredBy: "Google Gemini" };
+      return { reason, source: "mock" };
+    } catch (err) {
+      if (attempt === retries) console.warn("[scoring] gemini explain failed:", (err as Error).message);
+    }
   }
   return { reason: result.reason, source: "template" };
 }

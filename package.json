@@ -7,9 +7,12 @@
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "e2e": "tsx scripts/e2e.ts",
+    "test": "tsx --test lib/**/__tests__/*.test.ts"
   },
   "dependencies": {
+    "@coinbase/cdp-sdk": "^1.64.0",
     "@google/generative-ai": "^0.24.1",
     "framer-motion": "^15.0.1",
     "mongodb": "^7.10.0",
