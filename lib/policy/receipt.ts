@@ -20,7 +20,7 @@ export const Receipt = z.object({
 export type Receipt = z.infer<typeof Receipt>;
 
 export type ReceiptResult =
-  | { ok: true; receipt: Receipt; source: "gemini" | "mock"; warnings: string[] }
+  | { ok: true; receipt: Receipt; source?: "gemini" | "mock"; warnings?: string[] }
   | { ok: false; error: string };
 
 const PROMPT = `Read this receipt image and return ONLY JSON:
