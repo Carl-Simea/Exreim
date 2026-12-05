@@ -16,11 +16,11 @@ export default async function RebillsPage() {
   ]);
   return (
     <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
-      <Link href="/" className="text-sm text-slate-500 transition hover:text-slate-300">
+      <Link href="/" className="text-sm text-zinc-500 transition hover:text-zinc-300">
         ← Dashboard
       </Link>
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-100">Client rebills</h1>
-      <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-400">
+      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-zinc-100">Client rebills</h1>
+      <p className="mt-2 max-w-xl text-sm leading-relaxed text-zinc-400">
         When a reimbursed charge belongs to a client, we invoice them for it right away. Excluded items like alcohol are
         never passed on.
       </p>

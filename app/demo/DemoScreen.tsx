@@ -197,6 +197,11 @@ function PaidBack({ data }: { data: DashboardData }) {
   );
 }
 
+const EMPTY = {
+  stats: { paidToday: 0, paidTodayCount: 0, avgSecondsToReimburse: null, autoHandledPct: null, chargesToday: 0, questionsAsked: 0 },
+  feed: [],
+} as unknown as DashboardData;
+
 const STEPS = [
   { n: "1", title: "Scan & buy", body: "Toilet paper for the office, on your own card." },
   { n: "2", title: "Text Y", body: "Not sure? The agent texts once. Reply Y." },
@@ -319,7 +324,7 @@ export default function DemoScreen({ data, error, appUrl }: { data: DashboardDat
 
         {/* right: paid back + tiers */}
         <div className="flex min-h-0 flex-col gap-5">
-          {data ? <PaidBack data={data} /> : <Card className="h-48">{null}</Card>}
+          <PaidBack data={data ?? EMPTY} />
           <div className="grid min-h-0 flex-1 gap-5 md:grid-cols-3">
             {TIERS.map((cfg) => (
               <TierColumn key={cfg.tier} cfg={cfg} items={byTier(cfg.tier)} />
