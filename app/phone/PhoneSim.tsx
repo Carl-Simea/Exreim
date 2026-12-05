@@ -29,20 +29,27 @@ export default function PhoneSim({
 }) {
   const [demo, setDemo] = useState<{ busy: boolean; note: string | null; error: boolean }>({ busy: false, note: null, error: false });
 
-  async function runDemoCharge() {
+  async function runDemoCharge(kind: "dinner" | "hotel") {
     setDemo({ busy: true, note: null, error: false });
     try {
-      const res = await fetch("/api/sim/demo-charge", { method: "POST" });
+      const res = await fetch("/api/sim/demo-charge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind }),
+      });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) return setDemo({ busy: false, note: j.error ?? `failed (${res.status})`, error: true });
       const tier = j.score?.tier ?? "?";
+      const what = `$${Number(j.transaction?.amount ?? 0).toFixed(2)} at ${j.transaction?.merchant} scored ${tier}`;
       setDemo({
         busy: false,
         error: false,
         note:
           j.action === "texted"
-            ? `$${j.transaction?.amount?.toFixed(2)} at ${j.transaction?.merchant} scored ${tier}. Maya got the Y/N text.`
-            : `Scored ${tier} (${j.action}), so no question was texted.`,
+            ? `${what}. Maya got the Y/N text.`
+            : j.outcome === "needs_approval"
+              ? `${what}, but it's over the $100 auto-pay limit. The manager got the approve Y/N text.`
+              : `${what} (${j.action}${j.outcome ? `, ${j.outcome}` : ""}).`,
       });
     } catch (e) {
       setDemo({ busy: false, note: String(e), error: true });
@@ -85,14 +92,26 @@ export default function PhoneSim({
             Reset demo
           </button>
           <button
-            onClick={runDemoCharge}
+            onClick={() => void runDemoCharge("hotel")}
             disabled={!simOn || demo.busy}
+            title="$250 at Hilton Chicago during Maya's trip: over the $100 auto-pay limit, so the manager is asked"
+            className="h-10 rounded-xl bg-sky-500 px-5 text-[14px] font-semibold text-sky-950 shadow-[0_0_0_1px_rgba(14,165,233,0.4),0_8px_24px_-8px_rgba(14,165,233,0.6)] transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            $250 hotel charge
+          </button>
+          <button
+            onClick={() => void runDemoCharge("dinner")}
+            disabled={!simOn || demo.busy}
+            title="$54 at Joe's Tavern during Maya's client dinner: Maya is asked Y/N"
             className="h-10 rounded-xl bg-emerald-500 px-5 text-[14px] font-semibold text-emerald-950 shadow-[0_0_0_1px_rgba(16,185,129,0.4),0_8px_24px_-8px_rgba(16,185,129,0.6)] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {demo.busy ? "Working…" : "Run demo charge"}
           </button>
           </div>
-          <p className="text-[12px] text-zinc-500">$54.00 at Joe&apos;s Tavern, during Maya&apos;s client dinner</p>
+          <p className="text-[12px] text-zinc-500">
+            <span className="text-emerald-400/80">Demo charge</span>: $54 dinner, Maya answers ·{" "}
+            <span className="text-sky-400/80">Hotel</span>: $250, the manager approves
+          </p>
         </div>
       </header>
 
@@ -168,7 +187,10 @@ function Phone({ person, appNumber, enabled }: { person: Person; appNumber: stri
   }
 
   const last = msgs.at(-1);
-  const awaitingAnswer = !!last && last.direction === "out" && QUESTION.test(last.body);
+  // the latest question may be a few texts back ("approve? Y/N" is followed by a status text)
+  const lastQuestionAt = msgs.findLastIndex((m) => m.direction === "out" && QUESTION.test(m.body));
+  const awaitingAnswer = lastQuestionAt >= 0 && !msgs.slice(lastQuestionAt + 1).some((m) => m.direction === "in");
+  const approval = awaitingAnswer && /approve/i.test(msgs[lastQuestionAt].body);
 
   return (
     <div className="flex flex-col items-center gap-3">
@@ -243,7 +265,7 @@ function Phone({ person, appNumber, enabled }: { person: Person; appNumber: stri
                     a === "Y" ? "bg-[#0a84ff] text-white ring-[#0a84ff] hover:bg-[#3b9bff]" : "bg-white text-zinc-800 ring-zinc-300 hover:bg-zinc-100"
                   }`}
                 >
-                  {a === "Y" ? "Y · Work" : "N · Personal"}
+                  {approval ? (a === "Y" ? "Y · Approve" : "N · Decline") : a === "Y" ? "Y · Work" : "N · Personal"}
                 </button>
               ))}
             </div>
