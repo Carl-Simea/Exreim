@@ -105,7 +105,11 @@ export function setup(opts: { stripeFails?: number } = {}) {
       return tx;
     },
     payouts() { return db.collection("payouts").rows; },
-    tx(id: string) { return db.collection("transactions").rows.find((r) => r.id === id); },
+    tx(id: string): Record<string, any> {
+      const t = db.collection("transactions").rows.find((r) => r.id === id);
+      if (!t) throw new Error(`no transaction ${id}`);
+      return t;
+    },
   };
 }
 
