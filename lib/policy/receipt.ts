@@ -1,12 +1,41 @@
 import { z } from "zod";
 import { geminiConfigured, geminiJson } from "./gemini";
-import { LineItem } from "./types";
+import { Box, LineItem } from "./types";
 
 /**
  * Receipt photo -> merchant, totals and line items via Gemini vision.
  * Vision only READS the receipt (names, prices, a work/personal guess per line).
  * It never decides money: lib/policy/engine does every calculation.
  */
+
+/** what vision returns per line: Gemini's native box_2d, mapped to `box`. A bad box is dropped, not fatal. */
+const VisionItem = z
+  .object({
+    name: z.string().min(1),
+    quantity: z.number().positive().catch(1),
+    price: z.number(),
+    purpose: z.enum(["work", "personal", "unclear"]).optional().catch(undefined),
+    box_2d: z.unknown().optional(),
+    box: z.unknown().optional(),
+  })
+  .transform(({ box_2d, box, ...rest }, ctx): LineItem => {
+    const b = Box.safeParse(box_2d ?? box);
+    const item = LineItem.safeParse({ ...rest, ...(b.success ? { box: b.data } : {}) });
+    if (!item.success) {
+      ctx.addIssue({ code: "custom", message: item.error.message });
+      return z.NEVER;
+    }
+    return item.data;
+  });
+
+export const VisionReceipt = z.object({
+  merchant: z.string().default("Unknown merchant"),
+  total: z.number().nullable().default(null),
+  subtotal: z.number().nullable().default(null),
+  tax: z.number().nullable().default(null),
+  tip: z.number().nullable().default(null),
+  items: z.array(VisionItem).default([]),
+});
 
 export const Receipt = z.object({
   merchant: z.string().default("Unknown merchant"),
@@ -30,8 +59,9 @@ const PROMPT = `Read this receipt image and return ONLY JSON:
   "subtotal": number | null,
   "tax": number | null,
   "tip": number | null,
-  "items": [ { "name": string, "quantity": number, "price": number, "purpose": "work" | "personal" | "unclear" } ]
+  "items": [ { "name": string, "quantity": number, "price": number, "purpose": "work" | "personal" | "unclear", "box_2d": [ymin, xmin, ymax, xmax] } ]
 }
+- "box_2d": bounding box of that item's whole line on the image (name through price), normalized 0-1000.
 - "price" is the LINE TOTAL in dollars (quantity already multiplied in).
 - Expand abbreviations into readable names when obvious ("BUD LT" -> "Bud Light beer", "CHRMN UL 12" -> "Charmin Ultra toilet paper 12pk").
 - Do NOT include tax, tip, subtotal, total, discounts-only or payment lines as items.
@@ -72,7 +102,7 @@ export async function parseReceipt(image: Buffer | Uint8Array | string, mimeType
     }
 
     const raw = await geminiJson(PROMPT, [{ inlineData: { mimeType, data } }], 30_000);
-    const parsed = Receipt.safeParse(raw);
+    const parsed = VisionReceipt.safeParse(raw);
     if (!parsed.success) return { ok: false, error: `invalid receipt json: ${parsed.error.message}` };
     return { ok: true, receipt: parsed.data, source: "gemini", warnings: sanityCheck(parsed.data) };
   } catch (e) {

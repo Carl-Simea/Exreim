@@ -60,6 +60,12 @@ export const PolicyRules = z.object({
 });
 export type PolicyRules = z.infer<typeof PolicyRules>;
 
+/** where a line sits on the receipt image: [ymin, xmin, ymax, xmax], each 0-1000 (Gemini's box_2d convention) */
+export const Box = z
+  .tuple([z.number(), z.number(), z.number(), z.number()])
+  .refine(([y0, x0, y1, x1]) => [y0, x0, y1, x1].every((n) => n >= 0 && n <= 1000) && y1 > y0 && x1 > x0, "box must be [ymin, xmin, ymax, xmax] within 0-1000");
+export type Box = z.infer<typeof Box>;
+
 export const LineItem = z.object({
   name: z.string().min(1),
   quantity: z.number().positive().default(1),
@@ -67,6 +73,8 @@ export const LineItem = z.object({
   price: z.number(),
   /** optional tag from receipt vision; beats keyword guesses */
   purpose: z.enum(["work", "personal", "unclear"]).optional(),
+  /** bounding box of this line on the receipt image, from vision */
+  box: Box.optional(),
 });
 export type LineItem = z.infer<typeof LineItem>;
 

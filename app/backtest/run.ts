@@ -85,6 +85,27 @@ function ledger(data: BacktestData, rules: PolicyRules, perDiemRates?: PerDiemRa
   return { rows, market: market.used };
 }
 
+/** One charge's full ledger row (tx, receipt, context, result), for snapshotting. */
+export function ledgerRow(data: BacktestData, rules: PolicyRules, txId: string, perDiemRates?: PerDiemRates, prices?: MarketPrices): LedgerRow | null {
+  return ledger(data, rules, perDiemRates, prices).rows.find((r) => r.tx.id === txId) ?? null;
+}
+
+/** The decisions most worth showing in the time machine: one of each kind, biggest first. */
+export function interestingIds(data: BacktestData, rules: PolicyRules, perDiemRates?: PerDiemRates, prices?: MarketPrices, n = 6): string[] {
+  const rows = ledger(data, rules, perDiemRates, prices).rows;
+  const pick = (f: (r: LedgerRow) => boolean) => rows.filter(f).sort((a, b) => b.tx.amount - a.tx.amount)[0];
+  const chosen = [
+    pick((r) => r.result.excluded.some((e) => e.kind === "banned")),
+    pick((r) => r.result.excluded.some((e) => e.kind === "personal")),
+    pick((r) => r.result.fairness?.verdict === "high"),
+    pick((r) => Boolean(r.result.fairness) && r.result.fairness?.verdict === "fair"),
+    pick((r) => Boolean(r.result.perDiemCity) && r.result.status === "partial"),
+    pick((r) => r.result.status === "rejected"),
+    pick((r) => r.result.status === "approved"),
+  ].filter((r): r is LedgerRow => Boolean(r));
+  return [...new Set(chosen.map((r) => r.tx.id))].slice(0, n);
+}
+
 export function runView(data: BacktestData, rules: PolicyRules, perDiemRates?: PerDiemRates, prices?: MarketPrices): BacktestView {
   const started = performance.now();
   const include = includeFor(data);
