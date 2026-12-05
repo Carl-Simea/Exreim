@@ -11,6 +11,7 @@ import { isDemo } from "@/lib/payout/demo";
 import { mark } from "@/lib/payout/timing";
 import { buildScoringContext } from "@/lib/context";
 import { recordChargeEvent } from "@/lib/sponsors/mongodb-live";
+import { confidentialScore, PRIVATE_REASON, redactTransaction } from "@/lib/sponsors/oasis";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,7 +69,8 @@ export async function POST(req: Request) {
     lng: body.lng ?? employee.office.lng,
     status: "new",
   };
-  await c.transactions.insertOne({ ...tx });
+  // the row is written after scoring: a personal charge must never hit the company db (or its
+  // oplog / change stream) with merchant + location in the clear
   await Promise.all([
     body.items?.length ? saveKnownItems(tx.id, body.items) : null,
     mark(tx.id, "charge_received", receivedAt),
@@ -85,19 +87,24 @@ export async function POST(req: Request) {
     ]);
     if (explained?.reason) score.reason = explained.reason;
   }
+  // Oasis: personal charges are (re)scored in the ROFL enclave and come back sealed
+  const conf = await confidentialScore(tx, ctx, score);
+  const isPrivate = conf.tier === "personal";
+  const stored: Transaction = { ...(isPrivate ? redactTransaction(tx) : tx), status: score.tier };
+  await c.transactions.insertOne({ ...stored });
   await c.decisions.insertOne({
     transactionId: tx.id,
     employeeId: tx.employeeId,
-    tier: score.tier,
-    score: score.score,
-    reason: score.reason,
-    signals: score.signals,
+    tier: conf.tier,
+    ...(conf.tier === "personal"
+      ? { reason: PRIVATE_REASON, signals: [], private: true, sealed: conf.sealed }
+      : { score: score.score, reason: score.reason, signals: score.signals }),
     createdAt: deps.now().toISOString(),
   });
-  await Promise.all([c.transactions.updateOne({ id: tx.id }, { $set: { status: score.tier } }), mark(tx.id, "scored")]);
+  await mark(tx.id, "scored");
   tx.status = score.tier;
   // time-series point for the activity chart; runs after the response so it never slows a charge
-  const record = () => recordChargeEvent({ kind: "scored", employeeId: tx.employeeId, tier: score.tier, category: tx.category }, tx.amount, tx.timestamp);
+  const record = () => recordChargeEvent({ kind: "scored", employeeId: tx.employeeId, tier: score.tier, category: stored.category }, tx.amount, tx.timestamp);
   try {
     after(record);
   } catch {
@@ -118,8 +125,8 @@ export async function POST(req: Request) {
 
   return NextResponse.json({
     orderId: tx.id,
-    transaction: tx,
-    score: { tier: score.tier, score: score.score, reason: score.reason },
+    transaction: isPrivate ? stored : tx,
+    score: isPrivate ? { tier: "personal", score: score.score, reason: PRIVATE_REASON, private: true } : { tier: score.tier, score: score.score, reason: score.reason },
     ...action,
   });
 }
