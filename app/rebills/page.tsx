@@ -1,0 +1,32 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import MoneyFlowPanel from "@/app/components/MoneyFlowPanel";
+import { moneyFlow, type MoneyFlow } from "@/lib/payout/rebill";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Money back in · Instant Reimbursement Agent" };
+
+export default async function RebillsPage() {
+  // server render with real numbers so the page paints instantly; the panel keeps it live
+  let initial: MoneyFlow | null = null;
+  try {
+    initial = await moneyFlow();
+  } catch {
+    initial = null; // db down: the panel shows a retry state instead of crashing
+  }
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
+      <Link href="/" className="text-sm text-slate-500 transition hover:text-slate-300">
+        ← Dashboard
+      </Link>
+      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-100">Client rebills</h1>
+      <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-400">
+        When a reimbursed charge belongs to a client, we invoice them for it right away. Excluded items like alcohol are
+        never passed on.
+      </p>
+      <div className="mt-8">
+        <MoneyFlowPanel initial={initial} />
+      </div>
+    </main>
+  );
+}
