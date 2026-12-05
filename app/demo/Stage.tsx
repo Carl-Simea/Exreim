@@ -22,7 +22,7 @@ const LEAN: Record<Signal["lean"], { dot: string; bar: string; text: string }> =
 
 const EMOJI: Record<DemoEvent["scenario"], string> = { office: "🧻", beer: "🍺", giftcard: "🎁", netflix: "📺", dinner: "🍝" };
 
-export default function Stage({ qr, initial, now, dinnerSize }: { qr: { path: string; size: number; url: string }; initial: DemoEvent[]; now: number; dinnerSize: { width: number; height: number } }) {
+export default function Stage({ qr, initial, now, dinnerSize, warning }: { qr: { path: string; size: number; url: string }; initial: DemoEvent[]; now: number; dinnerSize: { width: number; height: number }; warning: string | null }) {
   const [events, setEvents] = useState(initial);
   const offset = useRef(now - Date.now()); // server clock minus this screen's clock
   const [busy, setBusy] = useState(false);
@@ -66,6 +66,11 @@ export default function Stage({ qr, initial, now, dinnerSize }: { qr: { path: st
   return (
     <div className="fixed inset-0 z-[100] overflow-hidden bg-[#050506] text-zinc-100 antialiased">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(52,211,153,0.08),transparent_60%)]" />
+      {warning && (
+        <a href="/policy" className="absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-amber-400 px-4 py-1.5 text-[13px] font-semibold text-amber-950 shadow-lg">
+          ⚠ {warning}
+        </a>
+      )}
       <div className="relative grid h-full grid-cols-[minmax(320px,26vw)_1fr] gap-[2.5vw] p-[2.5vw]">
         {/* left: QR */}
         <aside className="flex min-h-0 flex-col">
@@ -224,7 +229,7 @@ function Live({ ev, offset, dinnerSize }: { ev: DemoEvent; offset: React.RefObje
                 <p className={`text-[clamp(34px,3.6vw,80px)] font-semibold leading-[1.05] tracking-tight tabular-nums ${blocked ? "text-rose-300" : ev.outcome.kind === "held" || ev.outcome.kind === "texted" ? "text-amber-200" : "text-emerald-300"}`}>
                   {blocked ? `⛔ ${ev.outcome.title}` : ev.outcome.title}
                 </p>
-                {ev.outcome.reason && <p className="mt-3 text-[clamp(16px,1.4vw,30px)] leading-snug text-zinc-300">{ev.outcome.reason}</p>}
+                {ev.outcome.reason && <p className="mt-3 line-clamp-3 text-[clamp(16px,1.4vw,30px)] leading-snug text-zinc-300 first-letter:uppercase">{ev.outcome.reason}</p>}
                 <div className="mt-4 flex flex-wrap gap-2">
                   {ev.source === "local" && <span className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[12px] text-zinc-500 ring-1 ring-inset ring-white/10">scored locally (pipeline offline)</span>}
                   {ev.note && <span className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[12px] text-zinc-500 ring-1 ring-inset ring-white/10">{ev.note}</span>}
@@ -268,7 +273,7 @@ function DinnerPanel({ ev, size, delay }: { ev: DemoEvent; size: { width: number
               className={`absolute rounded-md ring-[3px] ${reason ? "bg-rose-500/15 ring-rose-500" : "bg-emerald-400/15 ring-emerald-500"}`}
               style={{ top: `${y0 / 10}%`, left: `${x0 / 10}%`, width: `${(x1 - x0) / 10}%`, height: `${(y1 - y0) / 10}%` }}
             >
-              {reason && <span className="absolute -bottom-3 right-2 truncate rounded-full bg-rose-500 px-2 py-0.5 text-[clamp(10px,0.75vw,14px)] font-semibold text-white shadow-lg">{reason}</span>}
+              {reason && <span className="absolute right-[22%] top-1/2 max-w-[55%] -translate-y-1/2 truncate rounded-full bg-rose-500 px-2 py-0.5 text-[clamp(10px,0.75vw,14px)] font-semibold text-white shadow-lg">{reason}</span>}
             </motion.div>
           );
         })}

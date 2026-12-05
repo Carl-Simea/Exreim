@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { encodeQR, qrPath } from "../qr/qr";
 import { DINNER_SIZE } from "./_lib/dinner";
 import { latestEvents } from "./_lib/events";
+import { getActivePolicy } from "@/lib/policy/store";
 import Stage from "./Stage";
 
 export const dynamic = "force-dynamic";
@@ -19,5 +20,9 @@ async function appUrl(): Promise<string> {
 export default async function DemoPage() {
   const url = `${await appUrl()}/checkout`;
   const m = encodeQR(url);
-  return <Stage qr={{ path: qrPath(m), size: m.length + 8, url }} initial={await latestEvents(6)} now={Date.now()} dinnerSize={DINNER_SIZE} />;
+  // the policy holds weekend charges: on a weekend demo that holds everything, so say so loudly
+  const policy = await getActivePolicy();
+  const dow = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "America/New_York" }).format(new Date());
+  const warning = (dow === "Sat" || dow === "Sun") && policy.rules.weekend !== "allow" ? "It's the weekend and the policy holds weekend charges. Remove the weekend line on /policy before the demo." : null;
+  return <Stage qr={{ path: qrPath(m), size: m.length + 8, url }} initial={await latestEvents(6)} now={Date.now()} dinnerSize={DINNER_SIZE} warning={warning} />;
 }

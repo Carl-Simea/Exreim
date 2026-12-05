@@ -144,12 +144,12 @@ function cutReason(ex: Pick<Excluded, "item" | "reason">[]): string {
   return ex.map((e) => `${e.item}: ${e.reason}`).join(" · ");
 }
 
-function outcomeFrom(p: Purchase, tier: DemoEvent["tier"], policy: { approvedAmount: number; status?: string; message?: string; excluded: Excluded[] } | null, live: Live | null, tierReason: string | null): Outcome {
+function outcomeFrom(p: Purchase, tier: DemoEvent["tier"], policy: { approvedAmount: number; status?: string; message?: string; flags?: string[]; excluded: Excluded[] } | null, live: Live | null, tierReason: string | null): Outcome {
   const excluded = policy?.excluded ?? [];
   if (tier === "personal") return { kind: "personal", paid: 0, title: "Marked personal", reason: tierReason ?? "this looks like a personal purchase", excluded };
   if (policy?.status === "rejected" || (policy && policy.approvedAmount <= 0 && excluded.length))
     return { kind: "blocked", paid: 0, title: "Blocked", reason: cutReason(excluded) || policy.message || "not covered by policy", excluded };
-  if (policy?.status === "flagged") return { kind: "held", paid: 0, title: "Held for review", reason: policy.message ?? "needs a human look", excluded };
+  if (policy?.status === "flagged") return { kind: "held", paid: 0, title: "Held for review", reason: policy.flags?.join(" · ") || policy.message || "needs a human look", excluded };
   if (tier === "unsure" && (!live || live.action === "texted")) return { kind: "texted", paid: 0, title: "Texted: was this for work?", reason: "reply Y or N to get paid", excluded };
   const paid = round(live?.payout?.amount ?? policy?.approvedAmount ?? 0);
   if (!policy && !live?.payout) return { kind: "pending", paid: 0, title: "Checking…", reason: "", excluded };
@@ -202,7 +202,7 @@ export async function runPurchase(p: Purchase, origin: string): Promise<DemoEven
     const pol = d.policy
       ? { approvedAmount: d.policy.approvedAmount, status: d.policy.status, message: d.policy.message, excluded: d.policy.excluded.map((e) => ({ item: e.item, reason: e.reason, amount: e.amount, kind: "banned" as const })) }
       : ev.tier === "work"
-        ? { approvedAmount: local.approvedAmount, status: local.status, message: local.message, excluded: local.excluded }
+        ? { approvedAmount: local.approvedAmount, status: local.status, message: local.message, flags: local.flags, excluded: local.excluded }
         : null;
     ev.outcome = outcomeFrom(p, ev.tier, pol, d, d.score?.reason ?? null);
     ev.note = live.note;
@@ -212,7 +212,7 @@ export async function runPurchase(p: Purchase, origin: string): Promise<DemoEven
     ev.signals = s.signals;
     ev.tier = s.tier;
     ev.score = s.score;
-    ev.outcome = outcomeFrom(p, s.tier, { approvedAmount: local.approvedAmount, status: local.status, message: local.message, excluded: local.excluded }, null, p.scenario === "netflix" ? "Netflix is a personal streaming subscription" : null);
+    ev.outcome = outcomeFrom(p, s.tier, { approvedAmount: local.approvedAmount, status: local.status, message: local.message, flags: local.flags, excluded: local.excluded }, null, p.scenario === "netflix" ? "Netflix is a personal streaming subscription" : null);
   }
   if (p.scenario === "dinner" && ev.outcome.paid > 0) ev.rebill = rebillFor(ev.outcome.paid);
   ev.finishedAt = ev.outcome.kind === "texted" || ev.outcome.kind === "pending" ? null : Date.now();

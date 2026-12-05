@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import * as z from "zod/mini";
 import { usd } from "@/lib/format";
+import { SNEAKS, type ScenarioKey } from "@/app/demo/_lib/scenarios";
 
 /**
  * Demo checkout opened from a QR code. "Pay" POSTs to /api/charge (built by agent C):
@@ -19,7 +20,6 @@ import { usd } from "@/lib/format";
  * }
  */
 
-const MERCHANT = "CVS Pharmacy";
 const TAX_RATE = 0.0625;
 
 type Item = { id: string; name: string; detail: string; price: number; emoji: string; tint: string };
@@ -52,6 +52,35 @@ const ChargeResponse = z.looseObject({
 });
 type ChargeResponse = z.infer<typeof ChargeResponse>;
 
+/** /demo/api/buy forwards to /api/charge and answers with the stage event. */
+const DemoReply = z.looseObject({
+  event: z.looseObject({
+    id: z.string(),
+    amount: z.number(),
+    tier: z.nullable(z.string()),
+    outcome: z.looseObject({ kind: z.string(), paid: z.number(), title: z.string(), reason: z.string(), excluded: z.catch(z.array(Cut), []) }),
+  }),
+});
+
+function fromEvent(raw: unknown): { res: ChargeResponse; id: string; amount: number } | null {
+  const p = DemoReply.safeParse(raw);
+  if (!p.success) return null;
+  const e = p.data.event;
+  const k = e.outcome.kind;
+  const paid = e.outcome.paid;
+  return {
+    id: e.id,
+    amount: e.amount,
+    res: {
+      score: e.tier ? { tier: e.tier, reason: e.outcome.reason } : undefined,
+      action: k === "paid" || k === "partial" ? "reimburse" : k === "texted" ? "texted" : k === "personal" ? "ignored" : undefined,
+      outcome: k === "blocked" ? "rejected" : undefined,
+      payout: paid > 0 ? { amount: paid, status: "succeeded" } : undefined,
+      policy: k === "personal" ? undefined : { approvedAmount: paid, status: k === "blocked" ? "rejected" : k === "held" ? "flagged" : undefined, message: e.outcome.reason, excluded: e.outcome.excluded },
+    },
+  };
+}
+
 function formatPhone(raw: string) {
   const d = raw.replace(/\D/g, "").replace(/^1(?=\d{10})/, "").slice(0, 10);
   if (d.length < 4) return d;
@@ -78,48 +107,41 @@ export default function Checkout() {
     return { subtotal, tax, total: round(subtotal + tax) };
   }, []);
 
-  const phoneValid = digits(phone).length === 10;
-  const showPhoneError = touched && !phoneValid;
+  // any number works for the demo; we only nudge if it's obviously half-typed
+  const showPhoneError = touched && digits(phone).length > 0 && digits(phone).length < 7;
+  const [sneaking, setSneaking] = useState<ScenarioKey | null>(null);
 
-  async function pay() {
+  async function pay(scenario: ScenarioKey = "office") {
     setTouched(true);
-    if (!phoneValid) {
-      const el = document.getElementById("phone");
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
-      el?.focus({ preventScroll: true });
-      return;
-    }
     if (status.kind === "paying") return;
+    setSneaking(scenario === "office" ? null : scenario);
     setStatus({ kind: "paying" });
     const started = performance.now();
     localStorage.setItem("checkout_phone", digits(phone));
 
     try {
-      const res = await fetch("/api/charge", {
+      // goes through the demo stage proxy, which runs the real /api/charge pipeline and puts it on the big screen
+      const res = await fetch("/demo/api/buy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          phone: `+1${digits(phone)}`,
-          merchant: MERCHANT,
-          category: "pharmacy",
+          scenario,
+          phone: digits(phone),
           amount: total,
-          amountCents: Math.round(total * 100),
-          subtotal,
-          tax,
           items: ITEMS.map((i) => ({ name: `${i.name} (${i.detail})`, quantity: 1, price: i.price })),
         }),
       });
       const raw: unknown = await res.json().catch(() => ({}));
       if (!res.ok) {
         const msg = z.object({ error: z.string() }).safeParse(raw);
-        if (res.status === 404) throw new Error("That number isn't registered for the demo. Use the phone number you signed up with.");
         if (res.status === 429) throw new Error("Too many orders in a row. Wait a minute and try again.");
         throw new Error(msg.success ? msg.data.error : "Payment didn't go through. Try again.");
       }
+      const ev = fromEvent(raw);
       const parsed = ChargeResponse.safeParse(raw);
-      const data: ChargeResponse = parsed.success ? parsed.data : {};
-      const order = (data.orderId ?? String(Math.floor(100000 + Math.random() * 900000))).replace(/[^a-z0-9]/gi, "");
-      setStatus({ kind: "done", order: order.slice(-6).toUpperCase(), total, res: data, ms: Math.round(performance.now() - started) });
+      const data: ChargeResponse = ev?.res ?? (parsed.success ? parsed.data : {});
+      const order = (ev?.id ?? data.orderId ?? String(Math.floor(100000 + Math.random() * 900000))).replace(/[^a-z0-9]/gi, "");
+      setStatus({ kind: "done", order: order.slice(-6).toUpperCase(), total: ev?.amount ?? total, res: data, ms: Math.round(performance.now() - started) });
     } catch (e) {
       setStatus({ kind: "error", message: e instanceof Error ? e.message : "Something went wrong." });
     }
@@ -160,7 +182,7 @@ export default function Checkout() {
 
         <section className="mt-3 rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
           <label htmlFor="phone" className="text-[15px] font-semibold">Mobile number</label>
-          <p className="mt-0.5 text-[13px] text-zinc-500">We&apos;ll text your receipt and order updates.</p>
+          <p className="mt-0.5 text-[13px] text-zinc-500">We&apos;ll text your receipt and reimbursement. Any number works for the demo.</p>
           <div
             className={`mt-3 flex items-center rounded-xl border bg-white px-3 transition focus-within:ring-4 ${
               showPhoneError ? "border-red-500 focus-within:ring-red-500/10" : "border-zinc-300 focus-within:border-zinc-900 focus-within:ring-zinc-900/5"
@@ -179,7 +201,7 @@ export default function Checkout() {
               className="h-12 w-full bg-transparent text-[16px] tabular-nums outline-none placeholder:text-zinc-400"
             />
           </div>
-          {showPhoneError && <p className="mt-1.5 text-[13px] text-red-600">Enter a 10-digit mobile number.</p>}
+          {showPhoneError && <p className="mt-1.5 text-[13px] text-red-600">That looks short. Any number works, just finish typing it.</p>}
         </section>
 
         <section className="mt-3 rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
@@ -208,17 +230,44 @@ export default function Checkout() {
           <div role="alert" className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-[14px] text-red-700">{status.message}</div>
         )}
 
+        <section className="mt-6 overflow-hidden rounded-2xl border-2 border-dashed border-zinc-300 bg-white">
+          <div className="px-4 pb-2 pt-4">
+            <p className="text-[17px] font-bold tracking-tight">Try to sneak one past it 😈</p>
+            <p className="mt-0.5 text-[13px] text-zinc-500">Buy one of these on the company card and watch the big screen.</p>
+          </div>
+          <ul className="divide-y divide-zinc-100">
+            {SNEAKS.map((x) => (
+              <li key={x.key} className="flex items-center gap-3 px-4 py-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-2xl">{x.emoji}</div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] font-medium leading-tight">{x.label}</p>
+                  <p className="mt-0.5 truncate text-[13px] text-zinc-500">
+                    {x.blurb} · {x.merchant}
+                  </p>
+                </div>
+                <button
+                  onClick={() => pay(x.key)}
+                  disabled={status.kind === "paying"}
+                  className="flex h-10 min-w-[84px] shrink-0 items-center justify-center rounded-full border-2 border-[#cc0000] px-3 text-[14px] font-semibold tabular-nums text-[#cc0000] transition active:scale-95 disabled:opacity-50"
+                >
+                  {status.kind === "paying" && sneaking === x.key ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#cc0000]/30 border-t-[#cc0000]" /> : usd(x.amount ?? 0)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
         <p className="mt-6 text-center text-[11px] text-zinc-400">Demo checkout · no real purchase</p>
       </main>
 
       <div className="fixed inset-x-0 bottom-0 border-t border-zinc-200 bg-white/95 backdrop-blur" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <div className="mx-auto max-w-md px-4 py-3">
           <button
-            onClick={pay}
+            onClick={() => pay("office")}
             disabled={status.kind === "paying"}
             className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[#cc0000] text-[17px] font-semibold text-white shadow-[0_6px_16px_rgba(204,0,0,0.25)] transition active:scale-[0.99] active:bg-[#b30000] disabled:opacity-80"
           >
-            {status.kind === "paying" ? (
+            {status.kind === "paying" && !sneaking ? (
               <>
                 <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
                 Processing…

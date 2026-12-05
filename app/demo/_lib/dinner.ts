@@ -15,7 +15,7 @@ const y = (i: number) => TOP + i * LINE;
 const n = (v: number, of: number) => Math.round((v / of) * 1000);
 export const DINNER_LINE_BOXES: Box[] = DINNER.items.map((_, i) => [n(y(i) - 26, DINNER_H), n(26, W), n(y(i) + 20, DINNER_H), n(W - 26, W)]);
 
-const CODES = ["1 SPICY RIGATONI", "1 VEAL PARM", "2 PERONI DRAFT"];
+const CODES = ["1 SPICY RIGATONI", "1 VEAL PARM", "2 PERONI DRAFT"]; // what the printer abbreviates
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 export function dinnerSvg(): string {
