@@ -50,7 +50,8 @@ export function buildClientGraph(input: GraphInput): ClientGraph {
   let billedTotal = 0;
   for (const { tx, result } of input.scored) {
     const b = result.billable;
-    if (!b || result.tier === "personal") continue;
+    // only what will actually be invoiced; suggestions wait for a human
+    if (!b || !b.autoBill || result.tier !== "work") continue;
     const en = node("employee", names.get(tx.employeeId) ?? tx.employeeId);
     const mn = node("merchant", result.merchant.name);
     const pn = node("project", b.project);
@@ -62,7 +63,7 @@ export function buildClientGraph(input: GraphInput): ClientGraph {
     edge(en.id, mn.id, "spent_at", tx.amount);
     edge(mn.id, pn.id, "billed_to", tx.amount);
     edge(pn.id, cn.id, "project_of");
-    if (b.autoBill) billedTotal += tx.amount;
+    billedTotal += tx.amount;
   }
 
   return {

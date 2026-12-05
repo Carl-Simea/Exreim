@@ -4,7 +4,7 @@
 // No COGNEE_API_KEY -> callers use Mongo / in-process memory instead (see lib/scoring/memory.ts).
 import { z } from "zod";
 
-export const COGNEE_BADGE = { sponsor: "Cognee", label: "Learns your habits with Cognee" } as const;
+export const COGNEE_BADGE = { sponsor: "Cognee", label: "Powered by Cognee" } as const;
 
 const BASE = (process.env.COGNEE_API_URL || "https://api.cognee.ai").replace(/\/$/, "");
 

@@ -3,7 +3,7 @@
 // Endpoint is configurable (YOU_API_URL) because docs couldn't be verified from the build box.
 import { z } from "zod";
 
-export const YOU_BADGE = { sponsor: "You.com", label: "Merchant lookup by You.com" } as const;
+export const YOU_BADGE = { sponsor: "You.com", label: "Powered by You.com" } as const;
 
 const URL = process.env.YOU_API_URL || "https://ydc-index.io/v1/search";
 
@@ -82,5 +82,5 @@ export function youMock(query: string): SearchHit[] {
   const hit = guesses.find(([re]) => re.test(q));
   if (!hit) return [];
   const name = query.replace(/\s+(restaurants?|misc|merchandise|retail|lodging|.*stores?)$/i, "").trim();
-  return [{ title: name, description: `${hit[1]}. ${hit[1]}.`, url: youSearchUrl(query) }];
+  return [{ title: name, description: `${hit[1]}.`, url: youSearchUrl(query) }];
 }

@@ -3,7 +3,7 @@
 // with $vectorSearch. No MONGODB_URI -> same search runs in memory over the built-in merchant table.
 import type { Db, Document } from "mongodb";
 
-export const MONGODB_BADGE = { sponsor: "MongoDB", label: "Merchant match by MongoDB Atlas Vector Search" } as const;
+export const MONGODB_BADGE = { sponsor: "MongoDB", label: "Powered by MongoDB Atlas Vector Search" } as const;
 
 export const MERCHANT_COLLECTION = process.env.MERCHANT_COLLECTION || "merchants";
 export const MERCHANT_VECTOR_INDEX = process.env.MERCHANT_VECTOR_INDEX || "merchant_name_vector";
