@@ -5,6 +5,7 @@ import { texts } from "@/lib/notify/messages";
 import { deps } from "./deps";
 import { exportToMonk, type MonkRecord } from "@/lib/sponsors/monk";
 import { event, ledger, type LedgerRow } from "./ledger";
+import { rebillPayout } from "./rebill";
 import type { PayoutResult } from "./index";
 
 type Emp = Pick<Employee, "id" | "name" | "phone"> & { managerPhone?: string };
@@ -78,6 +79,15 @@ export async function markPaid(row: LedgerRow, tx: Tx, employee: Emp) {
       },
     },
   );
+
+  // money back in: billable to a client? raise the rebill invoice (Monk AR). Never blocks the payout.
+  try {
+    const full = await c.transactions.findOne({ id: tx.id });
+    const fresh = await (await ledger()).findOne({ id: row.id });
+    if (full && fresh) await rebillPayout(fresh, full, employee);
+  } catch (e) {
+    console.error(`[rebill] ${row.id} failed`, e);
+  }
 }
 
 /** Park it for a manager: text them "Maya requests $312.00 hotel, approve? Y/N" and tell the employee. */
