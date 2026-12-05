@@ -45,6 +45,7 @@ export const ReceiptDoc = z.object({
   amount: z.number(),
   timestamp: z.string(),
   shipTo: z.object({ label: z.string().optional(), lat: z.number(), lng: z.number() }).optional(),
+  lineItems: z.array(z.object({ name: z.string(), price: z.number().optional(), quantity: z.number().optional() })).optional(),
 });
 export const FeedbackDoc = z.object({ transactionId: z.string(), employeeId: z.string(), answer: z.string(), createdAt: z.string() });
 
@@ -85,7 +86,7 @@ export function buildContext(d: Docs, asOf?: string): ScoringContext {
       amount: tx.amount,
     });
   }
-  const receipts: EmailReceipt[] = d.receipts.map((r) => ({ merchant: r.merchant, amount: r.amount, timestamp: r.timestamp, shipTo: r.shipTo }));
+  const receipts: EmailReceipt[] = d.receipts.map((r) => ({ merchant: r.merchant, amount: r.amount, timestamp: r.timestamp, shipTo: r.shipTo, items: r.lineItems?.map(({ name, price, quantity }) => ({ name, price, quantity })) }));
   return {
     calendarEvents: d.events.map((e) => ({
       title: e.title,

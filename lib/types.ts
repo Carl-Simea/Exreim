@@ -1,3 +1,5 @@
+import type { SealedRecord } from "./sponsors/oasis-seal";
+
 // Shared types. Transaction shape is the contract every agent codes against: change with care.
 
 export type TransactionStatus =
@@ -62,6 +64,9 @@ export type Decision = {
   paidAt?: string; // ISO, set by payout
   amountPaid?: number;
   source?: "live" | "seed";
+  /** personal tier: details sealed by Oasis (lib/sponsors/oasis.ts); the tx row is redacted */
+  private?: boolean;
+  sealed?: SealedRecord;
 };
 
 export type Feedback = {

@@ -83,9 +83,14 @@ export default function PolicyEditor({ initial, perDiem: initialPerDiem, geminiL
             Write it the way you&apos;d say it. Every charge is checked against the rules on the right, in code. The model only translates the words.
           </p>
         </div>
-        <Link href="/backtest" className="rounded-xl px-3.5 py-2 text-sm text-zinc-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.04] hover:text-white">
-          Backtest last 60 days →
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/policy/receipt" className="rounded-xl px-3.5 py-2 text-sm text-zinc-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.04] hover:text-white">
+            Scan a receipt
+          </Link>
+          <Link href="/backtest" className="rounded-xl px-3.5 py-2 text-sm text-zinc-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.04] hover:text-white">
+            Backtest last 60 days →
+          </Link>
+        </div>
       </header>
 
       <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-8">

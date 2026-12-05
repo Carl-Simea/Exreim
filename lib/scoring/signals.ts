@@ -3,6 +3,7 @@ import { categoryWorkScore, cleanDescriptor } from "./merchant";
 import { feedbackStats } from "./memory";
 import { AWAY_KM, describeTrip, inferTrips, matchTrip } from "./trips";
 import { recurringSignal, roleSignal, shippingSignal } from "./signals2";
+import { listItems, readItems, type ItemRead } from "./items";
 import type { MerchantInfo, ScoringConfig, ScoringContext, SignalResult, Transaction, Trip } from "./types";
 
 const HOUR = 60 * 60 * 1000;
@@ -24,6 +25,19 @@ export const SPEC_WEIGHTS = {
 
 const TRAVEL_EVENT = /\b(flight|fly|train to|amtrak)\b|\b[A-Z]{2} ?\d{2,4}\b.*->/i;
 const GROUND = new Set(["rideshare", "taxi", "parking", "transit"]);
+// what kind of food stop a calendar title implies; a coffee meeting doesn't explain a salad lunch
+const FOOD = new Set(["coffee", "restaurant", "fast food", "bars", "food delivery", "bakery"]);
+const MEAL_FITS: [RegExp, Set<string>][] = [
+  [/\bcoffee\b/i, new Set(["coffee", "bakery"])],
+  [/\b(drinks|happy hour)\b/i, new Set(["bars", "restaurant"])],
+  [/\b(lunch|dinner|breakfast|brunch)\b/i, new Set(["restaurant", "fast food", "bars", "coffee", "bakery"])],
+];
+/** false when the event names a kind of meal and this food charge is a different kind */
+export function mealFits(title: string, category: string): boolean {
+  if (!FOOD.has(category)) return true;
+  for (const [re, cats] of MEAL_FITS) if (re.test(title)) return cats.has(category);
+  return true;
+}
 const MEAL_OR_CLIENT = /\b(lunch|dinner|breakfast|brunch|coffee|drinks|happy hour|client|customer|prospect|offsite|conference|summit|team)\b/i;
 
 function rangeMs(start: string, end: string): [number, number] {
@@ -38,6 +52,7 @@ const placeWord = (m: MerchantInfo) =>
 
 // 1. calendar
 export function calendarSignal(tx: Transaction, ctx: ScoringContext, m: MerchantInfo, cfg: ScoringConfig): SignalResult {
+  if (isOnline(m)) return { key: "calendar", value: 0, weight: cfg.weights.calendar, applicable: false };
   const t = new Date(tx.timestamp).getTime();
   let best: SignalResult = { key: "calendar", value: 0, weight: cfg.weights.calendar };
   for (const ev of ctx.calendarEvents ?? []) {
@@ -47,6 +62,9 @@ export function calendarSignal(tx: Transaction, ctx: ScoringContext, m: Merchant
     if (isFlight && !ground && m.category !== "airline") continue; // a flight block doesn't explain a sandwich
     const before = isFlight && ground ? 3 * HOUR : HOUR;
     if (t < s - before || t > e + HOUR) continue;
+    if (!mealFits(ev.title, m.category)) continue;
+    // delivery comes to you; it can't be the dinner you were out at
+    if (m.category === "food delivery" && ev.lat != null && MEAL_OR_CLIENT.test(ev.title)) continue;
     let v: number;
     let detail: string;
     if (ev.lat != null && ev.lng != null) {
@@ -78,6 +96,8 @@ export function calendarSignal(tx: Transaction, ctx: ScoringContext, m: Merchant
 
 // 2. work trip (explicit trips + inferred from calendar/flights/hotels)
 export function tripSignal(tx: Transaction, ctx: ScoringContext, m: MerchantInfo, cfg: ScoringConfig, trips?: Trip[]): SignalResult {
+  // a Netflix bill during a trip says nothing about the trip
+  if (isOnline(m)) return { key: "trip", value: 0, weight: cfg.weights.trip, applicable: false };
   const all = trips ?? [...(ctx.trips ?? []), ...inferTrips(ctx)];
   const hit = matchTrip(tx, all, m.category, ctx.office);
   if (!hit) return { key: "trip", value: 0, weight: cfg.weights.trip };
@@ -96,13 +116,15 @@ export function tripSignal(tx: Transaction, ctx: ScoringContext, m: MerchantInfo
 
 // online purchases: the card location is just the billing address, so "near the office" means nothing
 export const ONLINE_CATEGORIES = new Set(["marketplace", "software", "streaming", "digital", "gaming", "food delivery"]);
+/** bought online: where the card says it happened is just the billing address */
+export const isOnline = (m: MerchantInfo) => ONLINE_CATEGORIES.has(m.category) && m.category !== "food delivery";
 
 // 3. near office during work hours
 export function officeSignal(tx: Transaction, ctx: ScoringContext, cfg: ScoringConfig, m?: MerchantInfo): SignalResult {
   const o = ctx.office;
   const w = cfg.weights.office;
   if (!o) return { key: "office", value: 0, weight: w };
-  if (m && ONLINE_CATEGORIES.has(m.category) && m.category !== "food delivery") return { key: "office", value: 0, weight: w, applicable: false };
+  if (m && isOnline(m)) return { key: "office", value: 0, weight: w, applicable: false };
   const awayKm = distanceKm(tx.lat, tx.lng, o.lat, o.lng);
   // out of town: being away from the office says nothing, so drop this signal from the score
   if (awayKm >= AWAY_KM) return { key: "office", value: 0, weight: w, applicable: false, note: undefined };
@@ -168,12 +190,22 @@ export function feedbackSignal(tx: Transaction, ctx: ScoringContext, m: Merchant
 export function receiptSignal(tx: Transaction, ctx: ScoringContext, m: MerchantInfo, cfg: ScoringConfig): SignalResult {
   const t = new Date(tx.timestamp).getTime();
   let best = 0;
+  let items: ItemRead | null = null;
   for (const r of ctx.receipts ?? []) {
     if (!merchantsMatch(r.merchant, m.name) && !merchantsMatch(r.merchant, cleanDescriptor(tx.merchant))) continue;
     const amountOk = r.amount == null || Math.abs(r.amount - tx.amount) <= Math.max(0.01, tx.amount * 0.02);
     const dateOk = !r.timestamp || Math.abs(new Date(r.timestamp).getTime() - t) <= 3 * DAY;
     if (!amountOk || !dateOk) continue;
     best = Math.max(best, r.amount != null ? 1 : 0.5);
+    items = readItems(r.items) ?? items;
+  }
+  if (items) {
+    // what's in the basket beats the fact that a receipt exists
+    const workish = items.workShare >= 0.5;
+    const d = workish
+      ? `the receipt shows ${listItems(items.work)}`
+      : `the receipt is mostly personal items (${listItems(items.personal)})`;
+    return { key: "receipt", value: items.workShare, weight: cfg.weights.receipt, note: d, detail: d, items: items.workShare };
   }
   return {
     key: "receipt",

@@ -47,7 +47,7 @@ export type FeedbackStats = {
 /**
  * Recency-weighted Y share for one employee + merchant.
  * weight = 0.5 ^ (ageDays / halfLifeDays), so an answer from 2 half-lives ago counts 1/4.
- * learned: at least `learnAfter` answers one way, the latest answer agrees, and the weighted share is >= 0.75 that way.
+ * learned: at least `learnAfter` answers one way, the latest answer agrees, and the weighted share is >= 0.9 that way (a mixed history means the merchant is mixed, so it stays a normal signal).
  */
 export function feedbackStats(
   feedback: Feedback[],
@@ -84,13 +84,13 @@ export function feedbackStats(
 
   let learned: FeedbackStats["learned"];
   let amountMismatch: FeedbackStats["amountMismatch"];
-  if (yes >= learnAfter && last === "Y" && value >= 0.75) {
+  if (yes >= learnAfter && last === "Y" && value >= 0.9) {
     // only auto-approve charges that look like the approved ones: under half the smallest approved amount doesn't count
     const approved = rows.filter((r) => r.a === "Y" && typeof r.amount === "number").map((r) => r.amount as number);
     const approvedMin = approved.length ? Math.min(...approved) : 0;
     if (opts.amount != null && approved.length > 0 && opts.amount < approvedMin * 0.5) amountMismatch = { approvedMin };
     else learned = "work";
-  } else if (no >= learnAfter && last === "N" && value <= 0.25) learned = "personal";
+  } else if (no >= learnAfter && last === "N" && value <= 0.1) learned = "personal";
   return { yes, no, value, learned, amountMismatch };
 }
 

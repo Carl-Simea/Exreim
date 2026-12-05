@@ -1,6 +1,7 @@
 /**
- * Archil adapter: receipt image storage on an Archil disk, and policy backtests run
- * inside Archil's serverless exec (a sandbox with the disk mounted at /mnt/archil).
+ * Archil adapter: receipt image storage on an Archil disk, decision snapshots for the
+ * time machine, and policy backtests / decision replays run inside Archil's serverless
+ * exec (a sandbox with the disk mounted at /mnt/archil).
  * Falls back to an in-process mock when ARCHIL_API_KEY / ARCHIL_DISK_ID are missing.
  *
  * Endpoints (from Archil's official `disk` SDK v1.19):
@@ -12,7 +13,9 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { RUNNER_HASH, RUNNER_JS } from "@/lib/policy/sandbox/runner.generated";
-import type { SandboxJob } from "@/lib/policy/sandbox/runner";
+import type { ReplayInput, ReplayJob, SandboxJob } from "@/lib/policy/sandbox/runner";
+import { evaluate } from "@/lib/policy/engine";
+import type { PolicyResult } from "@/lib/policy/types";
 import { runLedger, summarize, type BacktestSummary } from "@/lib/policy/ledger";
 
 const REGION_URLS: Record<string, string> = {
@@ -210,6 +213,7 @@ export async function runBacktestInSandbox(job: SandboxJob): Promise<SandboxRun>
     perDiemRates: job.perDiemRates,
     itemsFor: (tx) => job.items[tx.id],
     include: include ? (tx) => include.has(tx.id) : undefined,
+    marketFor: (tx) => job.market?.[tx.id],
   });
   return {
     provider: "mock",
@@ -220,4 +224,88 @@ export async function runBacktestInSandbox(job: SandboxJob): Promise<SandboxRun>
     runnerHash: RUNNER_HASH,
     log,
   };
+}
+
+// ---------- decision time machine ----------
+
+const memSnapshots = globalThis as unknown as { __snapshots?: Map<string, string> };
+memSnapshots.__snapshots ??= new Map();
+
+export type StoredSnapshot = { provider: "archil" | "mock"; key: string; bytes: number; sha256: string };
+
+/** Write one decision snapshot (JSON) to the disk: exreim/decisions/YYYY-MM-DD/<id>.json */
+export async function storeSnapshot(id: string, day: string, json: string): Promise<StoredSnapshot> {
+  const key = `${PREFIX}/decisions/${day}/${id}.json`;
+  const sha256 = createHash("sha256").update(json).digest("hex");
+  if (archilConfigured()) {
+    try {
+      await putObject(key, json, "application/json");
+      return { provider: "archil", key, bytes: json.length, sha256 };
+    } catch (e) {
+      console.error("[archil] snapshot upload failed, kept in memory", e);
+    }
+  }
+  memSnapshots.__snapshots!.set(key, json);
+  return { provider: "mock", key, bytes: json.length, sha256 };
+}
+
+export async function loadSnapshot(key: string): Promise<string | null> {
+  const local = memSnapshots.__snapshots!.get(key);
+  if (local) return local;
+  if (!archilConfigured()) return null;
+  try {
+    const body = await getObject(key);
+    return body ? new TextDecoder().decode(body) : null;
+  } catch (e) {
+    console.error("[archil] snapshot read failed", e);
+    return null;
+  }
+}
+
+const isPolicyResult = (v: unknown): v is PolicyResult =>
+  typeof v === "object" && v !== null && "approvedAmount" in v && "status" in v && "excluded" in v;
+const ReplayOutput = z.object({
+  ok: z.literal(true),
+  ms: z.number(),
+  node: z.string().optional(),
+  replays: z.array(z.object({ id: z.string(), result: z.custom<PolicyResult>(isPolicyResult) })),
+});
+
+export type ReplayRun = {
+  provider: "archil" | "mock";
+  replays: { id: string; result: PolicyResult }[];
+  ms: number;
+  computeMs: number;
+  runnerHash: string;
+  log: string[];
+};
+
+/** Re-run stored decisions through the bundled engine inside an Archil sandbox. Never throws. */
+export async function replayInSandbox(decisions: ReplayInput[]): Promise<ReplayRun> {
+  const log: string[] = [];
+  const started = Date.now();
+  if (archilConfigured()) {
+    try {
+      const job: ReplayJob = { mode: "replay", decisions };
+      const jobJson = JSON.stringify(job);
+      const jobId = createHash("sha256").update(jobJson).digest("hex").slice(0, 16);
+      const runnerKey = `${PREFIX}/runner-${RUNNER_HASH}.mjs`;
+      const jobKey = `${PREFIX}/replays/${jobId}.json`;
+      await Promise.all([putObject(runnerKey, RUNNER_JS, "text/javascript"), putObject(jobKey, jobJson, "application/json")]);
+      log.push(`uploaded engine ${RUNNER_HASH} + replay job ${jobId} to disk`);
+      const out = await exec(`node ${MOUNT}/${runnerKey} ${MOUNT}/${jobKey}`);
+      if (out.exitCode !== 0) throw new Error(`runner exited ${out.exitCode}: ${out.stderr.slice(0, 200)}`);
+      const parsed = ReplayOutput.safeParse(JSON.parse(out.stdout.trim().split("\n").pop() ?? "{}"));
+      if (!parsed.success) throw new Error("replay output failed validation");
+      log.push(`replayed in Archil sandbox (${parsed.data.node ?? "node"}) in ${parsed.data.ms}ms`);
+      return { provider: "archil", replays: parsed.data.replays, ms: Date.now() - started, computeMs: parsed.data.ms, runnerHash: RUNNER_HASH, log };
+    } catch (e) {
+      log.push(`Archil failed (${e instanceof Error ? e.message : String(e)}), replayed locally instead`);
+    }
+  } else {
+    log.push("ARCHIL_API_KEY / ARCHIL_DISK_ID not set: replayed locally (mock sandbox)");
+  }
+  const t = Date.now();
+  const replays = decisions.map((d) => ({ id: d.id, result: evaluate(d.tx, d.items ?? undefined, d.rules, d.ctx) }));
+  return { provider: "mock", replays, ms: Date.now() - started, computeMs: Date.now() - t, runnerHash: RUNNER_HASH, log };
 }

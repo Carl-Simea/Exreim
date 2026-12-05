@@ -9,15 +9,38 @@ import type {
   Transaction,
 } from "./types";
 import type { LedgerRow } from "./payout/ledger";
+import { MemDb } from "./memdb";
 
 const DEFAULT_DB = "reimburse";
 
 // Reuse one client across hot reloads in dev and across invocations in prod.
 const globalForMongo = globalThis as unknown as { _mongoClient?: Promise<MongoClient> };
 
+/** No MONGODB_URI: run on the in-memory db (lib/memdb.ts), seeded on first use. Zero keys needed. */
+export const usingMemoryDb = () => !process.env.MONGODB_URI;
+
+const globalForMem = globalThis as unknown as { _memDb?: Promise<Db> };
+
+function memoryDb(): Promise<Db> {
+  globalForMem._memDb ??= (async () => {
+    const db = new MemDb() as unknown as Db;
+    const { seedDatabase } = await import("./seed");
+    await seedDatabase(db);
+    console.log("[db] MONGODB_URI not set: using seeded in-memory db");
+    return db;
+  })().catch((err) => {
+    globalForMem._memDb = undefined;
+    throw err;
+  });
+  return globalForMem._memDb;
+}
+
 export function getClient(): Promise<MongoClient> {
   const uri = process.env.MONGODB_URI;
-  if (!uri) throw new Error("MONGODB_URI is not set (see .env.example)");
+  if (!uri) {
+    const fake = { db: () => memoryDb(), close: async () => {}, options: { dbName: "reimburse-memory" } };
+    return Promise.resolve(fake as unknown as MongoClient);
+  }
   if (!globalForMongo._mongoClient) {
     // Small pool + fast fail: serverless functions each hold a client, and a bad URI
     // should show the setup screen in seconds instead of hanging the request.
@@ -36,6 +59,7 @@ export function getClient(): Promise<MongoClient> {
 }
 
 export async function getDb(): Promise<Db> {
+  if (usingMemoryDb()) return memoryDb();
   const client = await getClient();
   // Uses the db name in the URI path if present, else "reimburse".
   const fromUri = client.options.dbName;

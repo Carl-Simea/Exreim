@@ -3,7 +3,8 @@
 Owns `lib/notify/`, `lib/payout/`, `lib/sponsors/monk.ts`, `app/api/{sms,charge,approve,rebill}/`,
 `app/components/MoneyFlowPanel.tsx`, `app/rebills/`.
 
-Tests: `npx tsx --test lib/payout/__tests__/*.test.ts` (52 tests, Twilio/Stripe/CDP/Monk/Gemini/Mongo all faked).
+Tests: `npx tsx --test lib/payout/__tests__/*.test.ts` (58 tests, Twilio/Stripe/CDP/Monk/Gemini/Mongo all faked).
+Full-stack e2e (real browser + real Mongo + running server): `lib/payout/__e2e__/checkout-flow.ts`, see Phase 4.
 
 ## Status
 
@@ -46,6 +47,61 @@ confidence (0..1), evidence }`. Invalid tags are ignored. Under 0.6 confidence n
 `/api/rebill` every 3s. Swap that for your change stream when it's ready. Also add `MONK_AR_INVOICE_URL` to
 `.env.example`.
 
+## Phase 4: demo-safe, e2e, latency
+
+- [x] Phase 2 list re-checked: MMS receipts, manager approvals, ledger, idempotency + cap (reserve-then-check, so racing
+      charges can't both slip under) + Twilio signature + rate limits, outcome texts, USDC, tests. All done and covered.
+- [x] `DEMO_MODE=true`: Twilio, Stripe, Coinbase CDP, Monk (AP + AR), the Gemini explainer on the charge path, **and
+      receipt photos** (no media download, no vision call; a receipt itemized to match the charge stands in) all return
+      instantly with real-looking ids (`SM…`, `pi_3…`, `0x…`, `RB-…`). This holds even when real keys are set. Mongo stays real, so
+      the ledger, history, texts in `messages` and timings are genuine. (`lib/payout/demo.ts`)
+- [x] Checkout cart = receipt: `/api/charge` takes optional `items[]`. When it's there, no photo is asked and policy runs on the cart.
+      Response includes `orderId`.
+- [x] Latency: every stage is marked in `timings` (charge_received, scored, work_check_sent, reply_received,
+      receipt_requested/received, policy_checked, manager_requested/decided, payout_sent, paid_text_sent).
+      System time excludes waiting on people. `GET /api/latency` returns p50/p95/% under 5s plus per-run stages.
+      `LatencyPanel` renders it (on `/rebills` now).
+- [x] e2e against `agent-a` (agent-a @ e62a699 merged with agent-c, seeded with `npm run seed`, `DEMO_MODE=true`):
+      **34/35 steps pass**. Run:
+      `BASE_URL=http://localhost:3000 MONGODB_URI=... npx tsx lib/payout/__e2e__/checkout-flow.ts`
+
+### e2e results (Sat 2026-12-05)
+
+| flow | path | system time buy → "Paid back" | waiting on people | outcome |
+|---|---|---|---|---|
+| /checkout CVS cart (real browser, 390px) | scored **personal** | – | – | no text (see break 1) |
+| Uber on a work trip | work → weekend flag → manager Y | **97ms** | 33ms | paid, ledger 7 events, Monk AP, rebill Northwind $23.40 |
+| client dinner, Keens $64.20 | work → receipt photo → manager Y | **81ms** | 44ms | paid, ledger 7 events, Monk AP, rebill Northwind $64.20 |
+
+Median 0.08s, p95 0.10s, 100% under 5s (screenshot: `docs/screenshots/e2e-rebills-latency.png`). That's with
+`DEMO_MODE`. With real keys the auto path adds roughly one Stripe confirm (~1-2s) and two Twilio sends (~0.3s each),
+which is still under 5s. The work-check reply wait is counted as people time, not system time.
+
+### Breaks found
+
+Fixed on my side:
+- Demo could stall on a receipt photo (media download + Gemini vision on venue wifi). Now mocked in `DEMO_MODE`.
+- Checkout carts were asked for a photo (CVS counts as a mixed purchase). The cart now counts as the receipt.
+
+On other agents' sides:
+1. **A/B, scoring: the headline /checkout buy never reaches a text.** The CVS cart scores `personal` for all 3 seeded
+   employees (0 to 0.21). This holds even with a work trip on the calendar at that spot ("pharmacy is usually personal",
+   prior personal marks, weekend). The demo's buy click ends silently. Fix options:
+   (a) the seed puts the demo buyer on a trip today and drops their personal CVS history, or
+   (b) /checkout sells something that scores unsure/work (office supplies), or
+   (c) a pharmacy charge inside a travel event lands in `unsure` instead of `personal`.
+2. **A, checkout: `/checkout` sends no `lat`/`lng`/`timestamp`**, so the charge lands at the employee's office "now". With
+   any trip, the location signal can't match. Send the trip location (or let `/checkout?as=maya` pick a scenario).
+3. **A, checkout: an unknown phone gets a 404** (`no employee with phone …`). A judge typing their own number sees a
+   failure. Either show a friendly "use a demo number" hint, or add a demo phone picker.
+4. **A, dashboard: `LatencyPanel` isn't on `/`** (MoneyFlowPanel is).
+   `import LatencyPanel from "@/app/components/LatencyPanel"` + `latencyReport` from `@/lib/payout/timing`.
+5. **A, .env.example: add `DEMO_MODE=`.**
+6. Weekend flag (D's default `weekend: "flag"`) sends every Saturday-demo charge to the manager, even $23. That works, but
+   the demo will always show the manager step on a weekend. Set `weekend: "allow"` for the demo if you want the auto-pay path.
+7. In `DEMO_MODE` the "Paid back" link points at a mocked Stripe test-dashboard id, which 404s if tapped. Harmless, but
+   don't tap it on stage.
+
 ## Who decides money
 
 Never the LLM. Gemini only reads the receipt into line items (zod-validated by agent D). Exclusions, caps,
@@ -66,8 +122,12 @@ charge ──score──> work ──receipt needed?──yes──> "snap a pho
 
 ## API
 
-`POST /api/charge` `{phone, merchant, category, amount, lat?, lng?, timestamp?}` scores the charge and acts on it.
-Returns `{transaction, score, action, outcome?, payout?}`.
+`POST /api/charge` `{phone, merchant, category, amount, lat?, lng?, timestamp?, items?: [{name, quantity, price}]}` scores the
+charge and acts on it. `items` (a checkout cart) counts as the receipt. Returns `{orderId, transaction, score, action, outcome?, payout?}`.
+
+`GET /api/latency?limit=30` returns `{budgetMs: 5000, count, p50Ms, p95Ms, withinBudgetRate, recent: [{transactionId, path, systemMs, humanMs, stages}]}`.
+
+`GET /api/rebill` returns money out vs back in. `POST /api/rebill` manually tags a charge to a client.
 
 `POST /api/sms` is the Twilio inbound webhook. Point the Twilio number's "A message comes in" here.
 
@@ -86,8 +146,10 @@ If `APPROVE_API_TOKEN` is set, send `Authorization: Bearer <token>`.
 | `monk_invoices` | Monk AR rebill invoices (mock mode) |
 | `rebills` | our record of every rebill (live or mock): payout → client invoice, unique per payout |
 | `rate_limits` | per-phone hits, TTL 1h |
+| `timings` | per-transaction stage timestamps (`marks.<stage>`), read by `/api/latency` |
+| `line_items` | checkout carts sent with a charge; used as the receipt |
 
-Also updates `transactions.status`, `decisions.paidAt/amountPaid` (dashboard counter) and `feedback`.
+Also writes every text to `messages` (dashboard phone view), and updates `transactions.status`, `decisions.paidAt/amountPaid` (dashboard counter) and `feedback`.
 
 ## Env
 
@@ -102,6 +164,7 @@ Also updates `transactions.status`, `decisions.paidAt/amountPaid` (dashboard cou
 | `PAYOUT_RAIL=usdc`, `USDC_RECIPIENT` | USDC for everyone (else per employee `payoutRail: "usdc"` + `walletAddress`) | Stripe |
 | `MONK_EXPORT_URL`, `MONK_API_KEY` | live Monk AP export | records stored in `monk_exports` |
 | `MONK_AR_INVOICE_URL` (+ `MONK_API_KEY`) | live Monk rebill invoices | stored in `monk_invoices` |
+| `DEMO_MODE=true` | live demo: every external call mocked instantly | real calls where keys exist |
 | `APPROVE_API_TOKEN` | lock down `/api/approve` | open (demo) |
 | `TWILIO_SKIP_SIGNATURE=1` | local curl only | |
 
@@ -116,13 +179,10 @@ UI badge metadata: `MONK_SPONSOR` in `lib/sponsors/monk.ts` ("Powered by Monk").
 
 ## Asks for other agents
 
-- **A**: add `@coinbase/cdp-sdk` to package.json (USDC rail is loaded dynamically, so the build is fine without it,
-  but the rail can't run). Add the env vars above to `.env.example`. Show the `/api/approve` queue with
-  approve/decline buttons, `history[]` as a timeline, and a "Powered by Monk" badge on paid rows. Add framer-motion if you want it.
-  Note: `/` builds as static (○). If it reads Mongo, add `export const dynamic = "force-dynamic"` or it'll show build-time data.
-- **B**: `lib/scoring/__tests__/scoring.test.ts:42` uses `status: "pending"`, which isn't a `TransactionStatus`.
-  This fails type checking and breaks `next build` for the whole app.
-- **D**: `app/policy/PolicyEditor.tsx:68` has an unescaped `'` (`react/no-unescaped-entities`). This also breaks `next build`.
+- **A**: Add the env vars above to `.env.example`. Show the `/api/approve` queue with
+  approve/decline buttons, `history[]` as a timeline, and a "Powered by Monk" badge on paid rows.
+- Earlier build blockers (B's `"pending"` test status, D's PolicyEditor apostrophe, `/` static) are fixed on agent-a.
+- Phase 4 asks: see "Breaks found" above.
 
 ## Notes / tradeoffs
 

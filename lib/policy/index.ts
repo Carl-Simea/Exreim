@@ -9,3 +9,5 @@ export { lintPolicy, type PolicyWarning } from "./lint";
 export { PER_DIEM, cityAt, cityFromName } from "./cities";
 export { parseReceipt, Receipt } from "./receipt";
 export { getActivePolicy, getActiveRules, saveActivePolicy } from "./store";
+export { recordDecision, listDecisions, getDecision, replayDecision, type DecisionSnapshot, type DecisionIndex, type ReplayReport } from "./timemachine";
+export { marketQuery, estimateMarket } from "./market";

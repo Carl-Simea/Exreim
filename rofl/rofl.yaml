@@ -1,0 +1,22 @@
+# Oasis ROFL manifest for the private scorer.
+#
+# Create it with the CLI rather than by hand: from this folder run `oasis rofl init`, which writes the
+# current firmware / kernel / stage2 / container-runtime artifact URLs + hashes for your CLI version.
+# Then keep the fields below. `oasis rofl create` fills in deployments.default.app_id (rofl1...), and
+# `oasis rofl build` records the measured enclave identities under policy.enclaves.
+name: reimburse-private-scorer
+version: 0.1.0
+tee: tdx
+kind: container
+resources:
+  memory: 1024
+  cpus: 1
+  storage:
+    kind: disk-persistent
+    size: 512
+# artifacts: written by `oasis rofl init` (do not hand-edit the hashes)
+deployments:
+  default:
+    network: testnet
+    paratime: sapphire
+    admin: my_account

@@ -14,7 +14,7 @@ struct ChargeDetailView: View {
                 VStack(spacing: 10) {
                     CategoryBadge(category: c.kind, size: 68)
                     Text(c.amount.usd).font(.system(size: 44, weight: .bold, design: .rounded)).minimumScaleFactor(0.6).lineLimit(1)
-                    Text(c.merchant).font(.title3).multilineTextAlignment(.center)
+                    Text(c.title).font(.title3).multilineTextAlignment(.center)
                     Label(c.state.title, systemImage: c.state.symbol)
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 12).padding(.vertical, 6)

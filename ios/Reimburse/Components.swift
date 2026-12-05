@@ -21,9 +21,13 @@ struct ChargeRow: View {
     let charge: Charge
     var body: some View {
         HStack(spacing: 12) {
-            CategoryBadge(category: charge.kind)
+            if charge.private == true {
+                Image(systemName: "lock.fill").foregroundStyle(.secondary).frame(width: 38, height: 38).background(.gray.opacity(0.18), in: Circle())
+            } else {
+                CategoryBadge(category: charge.kind)
+            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(charge.merchant).lineLimit(1)
+                Text(charge.title).lineLimit(1)
                 Text(charge.state.title).font(.footnote).foregroundStyle(charge.state.color)
             }
             Spacer(minLength: 8)

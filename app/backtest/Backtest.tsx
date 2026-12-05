@@ -9,7 +9,8 @@ import { usd } from "@/lib/format";
 import type { PolicyWarning } from "@/lib/policy/lint";
 import type { PolicyRules, PolicyStatus } from "@/lib/policy/types";
 import { publishPolicy } from "../policy/actions";
-import { rerunBacktest, verifyInSandbox, type RerunResult, type VerifyResult } from "./actions";
+import { rerunBacktest, snapshotAndReplay, verifyInSandbox, type RerunResult, type SnapshotReplay, type VerifyResult } from "./actions";
+import { ReplayPanel } from "./_components/ReplayPanel";
 import type { BacktestRow, BacktestView } from "./run";
 
 type Live = { gemini: boolean; archil: boolean; nimble: boolean; mongo: boolean };
@@ -313,7 +314,7 @@ export default function Backtest({ initialText, initialRules, initialWarnings, i
         <Card className="mt-3 divide-y divide-white/[0.04] overflow-hidden">
           <AnimatePresence initial={false} mode="popLayout">
             {v.rows[tab].map((r, i) => (
-              <DecisionRow key={`${tab}-${r.id}`} row={r} index={i} marketPct={state.rules.marketCheckPct} />
+              <DecisionRow key={`${tab}-${r.id}`} row={r} index={i} rules={state.rules} text={text} />
             ))}
           </AnimatePresence>
           {v.rows[tab].length === 0 && <p className="px-5 py-12 text-center text-[13px] text-zinc-500">No charges here under this policy.</p>}
@@ -337,6 +338,10 @@ export default function Backtest({ initialText, initialRules, initialWarnings, i
               Ships the same engine and these charges to an Archil sandbox, reruns them there, and checks the totals match to the cent.
             </p>
           </div>
+          <div className="flex items-center gap-2">
+          <Link href="/backtest/decisions" className="flex h-9 items-center rounded-xl px-4 text-[13px] font-medium text-sky-300 ring-1 ring-inset ring-sky-300/20 transition hover:bg-sky-400/[0.06]">
+            Time machine →
+          </Link>
           <button
             onClick={runVerify}
             disabled={verifying}
@@ -344,6 +349,7 @@ export default function Backtest({ initialText, initialRules, initialWarnings, i
           >
             {verifying ? "Running in sandbox…" : "Run in sandbox"}
           </button>
+          </div>
         </div>
         <AnimatePresence>
           {verify && (
@@ -431,8 +437,21 @@ function Weeks({ weeks }: { weeks: BacktestView["weeks"] }) {
   );
 }
 
-function DecisionRow({ row: r, index, marketPct }: { row: BacktestRow; index: number; marketPct: number | null }) {
+function DecisionRow({ row: r, index, rules, text }: { row: BacktestRow; index: number; rules: PolicyRules; text: string }) {
   const [open, setOpen] = useState(false);
+  const [replay, setReplay] = useState<SnapshotReplay | null>(null);
+  const [replaying, setReplaying] = useState(false);
+  const marketPct = rules.marketCheckPct;
+  const runReplay = async () => {
+    setReplaying(true);
+    try {
+      setReplay(await snapshotAndReplay({ txId: r.id, rules, text }));
+    } catch {
+      setReplay({ error: "Replay failed. Try again." });
+    } finally {
+      setReplaying(false);
+    }
+  };
   const st = STATUS[r.status];
   const cut = new Set(r.excluded.map((e) => e.item));
   return (
@@ -502,6 +521,21 @@ function DecisionRow({ row: r, index, marketPct }: { row: BacktestRow; index: nu
                   </p>
                 ))}
                 {r.label === "unsure" && <p className="text-zinc-500">Scoring was unsure: the employee would be texted Y/N first.</p>}
+                <div className="pt-1">
+                  {replay && "report" in replay ? (
+                    <ReplayPanel report={replay.report} index={replay.index} />
+                  ) : (
+                    <button
+                      onClick={runReplay}
+                      disabled={replaying}
+                      className="inline-flex items-center gap-2 rounded-lg bg-white/[0.04] px-3 py-1.5 text-[12px] text-zinc-200 ring-1 ring-inset ring-white/[0.08] transition hover:bg-white/[0.07] disabled:opacity-60"
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full bg-sky-300 ${replaying ? "animate-pulse" : ""}`} />
+                      {replaying ? "Snapshotting and replaying…" : "Snapshot + replay decision"}
+                    </button>
+                  )}
+                  {replay && "error" in replay && <p className="mt-1.5 text-[12px] text-rose-300">{replay.error}</p>}
+                </div>
               </div>
             </div>
           </motion.div>

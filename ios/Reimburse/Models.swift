@@ -14,6 +14,9 @@ struct Charge: Codable, Identifiable, Hashable {
     var decidedAt: String?
     var paidAt: String?
     var amountPaid: Double?
+    /// sealed personal charge: the server keeps where and what to itself
+    var `private`: Bool?
+    var title: String { `private` == true ? "Private charge" : merchant }
 
     var state: ChargeState { paidAt != nil ? .paid : ChargeState(status) }
     var date: Date? { timestamp.flatMap(Date.init(server:)) }

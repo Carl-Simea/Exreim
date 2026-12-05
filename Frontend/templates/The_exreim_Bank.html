@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Exreim Bank — {{ user.name }}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen font-sans antialiased">
+  <!-- Executive Institutional Header -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-20 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div class="w-9 h-9 rounded-lg bg-emerald-600 text-white font-bold flex items-center justify-center text-lg shadow-inner">E</div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-semibold text-base sm:text-lg tracking-tight text-white">The Exreim Bank</h1>
+            <span class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-slate-800 text-emerald-400 border border-slate-700">
+              Employee Card & Banking
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">{{ user.name }} • {{ user_email }} • Card •••• {{ user.card_last4 }}</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <nav class="flex bg-slate-800/90 p-1 rounded-lg text-xs font-medium border border-slate-700/80">
+          <button id="nav-overview" onclick="switchBankTab('overview')" class="px-3.5 py-1.5 rounded-md bg-white text-slate-900 font-semibold shadow-sm transition">
+            Account & Transactions
+          </button>
+          <button id="nav-work" onclick="switchBankTab('work')" class="px-3.5 py-1.5 rounded-md text-slate-300 hover:text-white transition flex items-center gap-1.5">
+            Work Expenses & Receipts
+            <span id="review-badge" class="hidden px-1.5 py-0.2 rounded-full bg-amber-500 text-slate-950 font-bold text-[10px]">0</span>
+          </button>
+        </nav>
+
+        <a href="/company" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+          The Bursement Company →
+        </a>
+        <a href="/logout" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-rose-950 text-xs font-medium text-slate-300 hover:text-rose-200 border border-slate-700 transition">
+          Sign Out
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-6">
+    <!-- Active Policy / Unlimited Cap Banner -->
+    <div id="bank-unlimited-banner" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 flex items-center justify-between text-xs text-emerald-900">
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 rounded bg-emerald-700 text-white font-semibold text-[10px] uppercase">Unlimited Cap Active</span>
+        <span id="bank-unlimited-text" class="font-medium"></span>
+      </div>
+      <span class="text-emerald-700 font-semibold">Alcohol line items remain blocked</span>
+    </div>
+
+    <!-- Top KPI Strip + Corporate Card Visual -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Virtual Card -->
+      <div class="lg:col-span-4 bg-slate-900 text-white rounded-xl p-6 flex flex-col justify-between shadow-sm border border-slate-800">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Exreim Corporate Platinum</span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Active</span>
+        </div>
+        <div class="my-6">
+          <p class="text-[11px] uppercase tracking-wider text-slate-400">Available Bank Balance</p>
+          <p id="available-balance" class="text-3xl font-bold tracking-tight tabular-nums mt-1">${{ "%.2f"|format(user.base_balance) }}</p>
+        </div>
+        <div class="flex items-center justify-between text-xs text-slate-300 pt-3 border-t border-slate-800 font-mono">
+          <span>•••• •••• •••• {{ user.card_last4 }}</span>
+          <span class="font-sans text-slate-400">{{ user.role }}</span>
+        </div>
+      </div>
+
+      <!-- 3 Financial Metric Cards -->
+      <div class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs flex flex-col justify-between">
+          <div>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Provisional Credits (48h)</p>
+            <p id="provisional-total" class="text-2xl font-bold text-amber-600 tabular-nums mt-2">$0.00</p>
+          </div>
+          <p class="text-xs text-slate-500 mt-4">Deposited immediately; auto-finalizes after 48h audit window.</p>
+        </div>
+
+        <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs flex flex-col justify-between">
+          <div>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Finalized Reimbursements</p>
+            <p id="finalized-total" class="text-2xl font-bold text-emerald-700 tabular-nums mt-2">$0.00</p>
+          </div>
+          <p class="text-xs text-slate-500 mt-4">Settled & cleared by The Bursement Company treasury.</p>
+        </div>
+
+        <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs flex flex-col justify-between">
+          <div>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Current Policy Limits</p>
+            <p id="bank-policy-summary" class="text-lg font-bold text-slate-900 tabular-nums mt-2">$75 Meal / $250 Cap</p>
+          </div>
+          <p class="text-xs text-slate-500 mt-4">Personal expenses stay 100% hidden from company view.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: ACCOUNT OVERVIEW & CARD SWIPE SIMULATOR                      -->
+    <!-- =================================================================== -->
+    <div id="view-overview" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Left: Card Swipe Simulator & Calendar Context -->
+      <div class="lg:col-span-5 space-y-6">
+        <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-semibold text-sm text-slate-900">Simulate Card Swipe</h2>
+              <p class="text-xs text-slate-500">Test real-time AI classification & policy execution</p>
+            </div>
+            <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+              <input id="calendar-toggle" type="checkbox" checked class="accent-slate-900 w-4 h-4" />
+              Calendar Sync
+            </label>
+          </div>
+
+          <div class="space-y-2.5">
+            <button onclick="simulateSwipe('BLUE BOTTLE #12', 'Blue Bottle Coffee', 9.25, 0, 0.12, null, 'Routine morning coffee -> classified Personal (hidden from company).')"
+              class="w-full text-left p-3 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 transition flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-slate-900">Blue Bottle Coffee • $9.25</p>
+                <p class="text-[11px] text-slate-500">No calendar event • Routine morning coffee (Personal)</p>
+              </div>
+              <span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-semibold">Swipe</span>
+            </button>
+
+            <button onclick="simulateSwipe('LE BERNARDIN BISTRO', 'Le Bernardin Bistro', 112.00, 24.00, 0.94, '{{ user.calendar_events[0].title }}', 'Matched {{ user.calendar_events[0].title }}.')"
+              class="w-full text-left p-3 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 transition flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-slate-900">Le Bernardin Bistro • $112.00</p>
+                <p class="text-[11px] text-slate-500">Includes $24 alcohol • Matches "{{ user.calendar_events[0].title }}"</p>
+              </div>
+              <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-semibold">Swipe</span>
+            </button>
+
+            <button onclick="simulateSwipe('DEL FRISCOS STEAK', 'Del Friscos Steakhouse', 380.00, 0, 0.95, '{{ user.calendar_events[0].title }}', 'Client group dinner matched to calendar.')"
+              class="w-full text-left p-3 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 transition flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-slate-900">Del Frisco's Steakhouse • $380.00</p>
+                <p class="text-[11px] text-slate-500">Tests $250 cap vs. Individual Unlimited Cap override</p>
+              </div>
+              <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-semibold">Swipe</span>
+            </button>
+
+            <button onclick="simulateSwipe('UBER *TRIP 4491', 'Uber Ride — Downtown', 34.00, 0, 0.62, '{{ user.calendar_events[0].title }}', 'Ambiguous transit near client event.')"
+              class="w-full text-left p-3 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 transition flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-slate-900">Uber Ride — Downtown • $34.00</p>
+                <p class="text-[11px] text-slate-500">Medium confidence (0.62) -> Triggers Yes/No confirmation</p>
+              </div>
+              <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">Swipe</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Active Calendar Events Context -->
+        <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs space-y-3">
+          <h3 class="font-semibold text-sm text-slate-900">Synced Calendar Context</h3>
+          <div class="space-y-2">
+            {% for ev in user.calendar_events %}
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-xs">
+              <p class="font-semibold text-slate-900">{{ ev.title }}</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">{{ ev.location }} • Client: <strong class="text-slate-700">{{ ev.client or 'Client Event' }}</strong></p>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Full Bank Ledger -->
+      <div class="lg:col-span-7 bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-xs">
+        <div class="px-5 py-4 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between">
+          <div>
+            <h2 class="font-semibold text-sm text-slate-900">Bank Activity & Instant Settlements</h2>
+            <p class="text-xs text-slate-500">All card swipes and instant provisional reimbursements</p>
+          </div>
+        </div>
+        <div id="all-transactions-list" class="divide-y divide-slate-200"></div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: WORK EXPENSES, YES/NO REVIEW & RECEIPT VERIFICATION          -->
+    <!-- =================================================================== -->
+    <div id="view-work" class="hidden space-y-6">
+      <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="font-semibold text-base text-slate-900">Work Expenses & Receipt Verification</h2>
+          <p class="text-xs text-slate-500">Confirm ambiguous charges (Cognee learns your habits) and verify itemized receipts.</p>
+        </div>
+      </div>
+
+      <div id="work-expenses-list" class="space-y-4"></div>
+    </div>
+  </main>
+
+  <div id="toast" class="fixed bottom-5 right-5 hidden bg-slate-900 text-white font-medium text-xs px-4 py-3 rounded-lg shadow-lg border border-slate-700"></div>
+
+  <script>
+    const BASE_BALANCE = {{ user.base_balance }};
+
+    function switchBankTab(tab) {
+      document.getElementById('view-overview').classList.toggle('hidden', tab !== 'overview');
+      document.getElementById('view-work').classList.toggle('hidden', tab !== 'work');
+      document.getElementById('nav-overview').className = tab === 'overview'
+        ? 'px-3.5 py-1.5 rounded-md bg-white text-slate-900 font-semibold shadow-sm transition'
+        : 'px-3.5 py-1.5 rounded-md text-slate-300 hover:text-white transition';
+      document.getElementById('nav-work').className = tab === 'work'
+        ? 'px-3.5 py-1.5 rounded-md bg-white text-slate-900 font-semibold shadow-sm transition flex items-center gap-1.5'
+        : 'px-3.5 py-1.5 rounded-md text-slate-300 hover:text-white transition flex items-center gap-1.5';
+    }
+
+    async function fetchBankState() {
+      const res = await fetch('/api/bank/state');
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
+      const state = await res.json();
+      renderBank(state);
+    }
+
+    async function simulateSwipe(merchantRaw, merchantClean, amount, excludedAmount, baseScore, calendarEvent, reason) {
+      const calendarEnabled = document.getElementById('calendar-toggle').checked;
+      const res = await fetch('/api/transactions/swipe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          merchantRaw,
+          merchantClean,
+          amount,
+          excludedAmount,
+          baseScore,
+          calendarEvent,
+          calendarEnabled,
+          reason
+        })
+      });
+      const txn = await res.json();
+      if (txn.settlementStatus === 'PROVISIONAL_CREDIT') {
+        showToast(`Instant Provisional Credit: +$${txn.eligibleAmount.toFixed(2)} deposited!`);
+      } else if (txn.settlementStatus === 'NEEDS_REVIEW') {
+        showToast(`Needs Confirmation: Check Work Expenses tab.`);
+      } else if (txn.settlementStatus === 'PENDING_APPROVAL') {
+        showToast(`Queued for company sign-off (exceeds instant limit).`);
+      } else {
+        showToast(`Classified Personal — kept private from company.`);
+      }
+      fetchBankState();
+    }
+
+    async function confirmWorkExpense(id, answer) {
+      await fetch(`/api/transactions/${id}/confirm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answer })
+      });
+      showToast(answer === 'yes'
+        ? 'Confirmed Work Expense — provisional credit issued!'
+        : 'Marked Personal — removed from company visibility.');
+      fetchBankState();
+    }
+
+    async function flagAsWork(id) {
+      await fetch(`/api/transactions/${id}/flag`, { method: 'POST' });
+      showToast('Flagged for review — open Work Expenses tab to confirm.');
+      fetchBankState();
+    }
+
+    async function uploadSampleReceipt(id) {
+      const formData = new FormData();
+      formData.append('sample', 'true');
+      await fetch(`/api/transactions/${id}/receipt`, { method: 'POST', body: formData });
+      showToast('Receipt parsed & verified against policy rules.');
+      fetchBankState();
+    }
+
+    async function uploadRealReceipt(id, inputEl) {
+      if (!inputEl.files || !inputEl.files[0]) return;
+      const formData = new FormData();
+      formData.append('receipt_file', inputEl.files[0]);
+      await fetch(`/api/transactions/${id}/receipt`, { method: 'POST', body: formData });
+      showToast('Uploaded receipt verified & itemized!');
+      fetchBankState();
+    }
+
+    function renderBank(state) {
+      const txns = state.transactions || [];
+      let provisional = 0;
+      let finalized = 0;
+      let needsReviewCount = 0;
+
+      txns.forEach(t => {
+        if (t.settlementStatus === 'PROVISIONAL_CREDIT') provisional += t.eligibleAmount;
+        if (t.settlementStatus === 'FINALIZED') finalized += t.eligibleAmount;
+        if (t.settlementStatus === 'NEEDS_REVIEW') needsReviewCount += 1;
+      });
+
+      const currentBalance = BASE_BALANCE + provisional + finalized;
+      document.getElementById('available-balance').textContent = `$${currentBalance.toFixed(2)}`;
+      document.getElementById('provisional-total').textContent = `$${provisional.toFixed(2)}`;
+      document.getElementById('finalized-total').textContent = `$${finalized.toFixed(2)}`;
+
+      const badge = document.getElementById('review-badge');
+      if (needsReviewCount > 0) {
+        badge.textContent = needsReviewCount;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      const banner = document.getElementById('bank-unlimited-banner');
+      if (state.unlimitedOverride) {
+        banner.classList.remove('hidden');
+        document.getElementById('bank-unlimited-text').textContent =
+          `${state.unlimitedOverride.label} (${state.unlimitedOverride.weekStart} to ${state.unlimitedOverride.weekEnd})`;
+        document.getElementById('bank-policy-summary').textContent = 'Unlimited Cap Active';
+      } else {
+        banner.classList.add('hidden');
+        document.getElementById('bank-policy-summary').textContent =
+          `$${state.rules.dailyMealCap} Meal / $${state.rules.autoPayoutLimit} Cap`;
+      }
+
+      // Render All Transactions List
+      const allList = document.getElementById('all-transactions-list');
+      allList.innerHTML = txns.map(t => {
+        let badgeHtml = `<span class="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">Personal (Private)</span>`;
+        let creditHtml = `<span class="text-xs font-mono text-slate-400">-$${t.amount.toFixed(2)}</span>`;
+
+        if (t.settlementStatus === 'PROVISIONAL_CREDIT') {
+          badgeHtml = `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">Provisional Paid • ${t.hoursRemaining}h audit</span>`;
+          creditHtml = `<span class="text-sm font-mono font-bold text-emerald-700">+$${t.eligibleAmount.toFixed(2)}</span>`;
+        } else if (t.settlementStatus === 'FINALIZED') {
+          badgeHtml = `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">Finalized Settled</span>`;
+          creditHtml = `<span class="text-sm font-mono font-bold text-emerald-700">+$${t.eligibleAmount.toFixed(2)}</span>`;
+        } else if (t.settlementStatus === 'NEEDS_REVIEW') {
+          badgeHtml = `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300">Confirm Work?</span>`;
+          creditHtml = `<span class="text-xs font-mono text-amber-700">Pending Review</span>`;
+        } else if (t.settlementStatus === 'PENDING_APPROVAL') {
+          badgeHtml = `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-300">Awaiting Company Sign-Off</span>`;
+          creditHtml = `<span class="text-xs font-mono text-slate-700">$${t.eligibleAmount.toFixed(2)} queued</span>`;
+        } else if (t.settlementStatus === 'DENIED') {
+          badgeHtml = `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">Denied & Reversed</span>`;
+          creditHtml = `<span class="text-xs font-mono text-rose-700">Clawed Back</span>`;
+        }
+
+        return `
+          <div class="p-4 flex items-center justify-between gap-4 hover:bg-slate-50/80 transition">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-semibold text-sm text-slate-900">${t.merchantClean}</span>
+                ${badgeHtml}
+              </div>
+              <p class="text-xs text-slate-500">${t.reason}</p>
+              <p class="text-[11px] text-slate-400">${t.timestamp} • Swiped $${t.amount.toFixed(2)}</p>
+            </div>
+            <div class="text-right space-y-1.5">
+              <div>${creditHtml}</div>
+              ${t.settlementStatus === 'PERSONAL' ? `
+                <button onclick="flagAsWork('${t.id}')" class="text-[11px] font-semibold text-slate-600 hover:text-slate-900 underline">
+                  Flag as Work
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Render Work Expenses & Receipts List
+      const workTxns = txns.filter(t => t.settlementStatus !== 'PERSONAL');
+      const workList = document.getElementById('work-expenses-list');
+      if (workTxns.length === 0) {
+        workList.innerHTML = `<div class="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-400">No work expenses yet. Simulate a work swipe on the Account tab.</div>`;
+        return;
+      }
+
+      workList.innerHTML = workTxns.map(t => {
+        const receiptBlock = t.receipt
+          ? `<div class="mt-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+               <p class="font-semibold">✓ Receipt Verified (${t.receipt.storage}) — ${t.receipt.extractedMerchant}</p>
+               <p class="text-[11px] text-emerald-800 mt-1">
+                 ${t.receipt.items.map(i => `${i.name} ($${Number(i.price).toFixed(2)})${i.banned ? ' [BLOCKED]' : ''}`).join(' • ')}
+               </p>
+             </div>`
+          : `<div class="mt-3 flex flex-wrap items-center gap-2">
+               <button onclick="uploadSampleReceipt('${t.id}')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+                 Attach & Verify Sample Receipt
+               </button>
+               <label class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold cursor-pointer">
+                 Upload Receipt Image
+                 <input type="file" accept="image/*" onchange="uploadRealReceipt('${t.id}', this)" class="hidden" />
+               </label>
+             </div>`;
+
+        return `
+          <div class="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+              <div class="space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-sm text-slate-900">${t.merchantClean}</span>
+                  <span class="text-xs font-mono text-slate-400">${t.id}</span>
+                </div>
+                <p class="text-xs text-slate-600">${t.reason}</p>
+                <p class="text-[11px] text-slate-500">Event: <strong>${t.calendarEvent || 'Employee Flagged'}</strong> • Client: <strong>${t.clientName || 'Internal Operations'}</strong></p>
+              </div>
+
+              <div class="text-right font-mono">
+                <p class="text-base font-bold text-emerald-700">$${t.eligibleAmount.toFixed(2)}</p>
+                <p class="text-[11px] text-slate-400">Swiped: $${t.amount.toFixed(2)}</p>
+              </div>
+            </div>
+
+            ${t.settlementStatus === 'NEEDS_REVIEW' ? `
+              <div class="mt-3 p-3 rounded-lg bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+                <span class="text-xs font-semibold text-amber-900">Was this a work expense? (Cognee learns your answer)</span>
+                <div class="flex gap-2">
+                  <button onclick="confirmWorkExpense('${t.id}', 'yes')" class="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold">
+                    Yes, Work Expense
+                  </button>
+                  <button onclick="confirmWorkExpense('${t.id}', 'no')" class="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-semibold">
+                    No, Personal
+                  </button>
+                </div>
+              </div>
+            ` : ''}
+
+            ${receiptBlock}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    fetchBankState();
+    setInterval(fetchBankState, 2000);
+  </script>
+</body>
+</html>

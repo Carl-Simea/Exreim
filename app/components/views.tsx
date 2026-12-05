@@ -4,9 +4,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useState, useTransition } from "react";
 import type { ApprovalItem, EmployeeDetail, EmployeeSummary, FeedItem } from "@/lib/dashboard";
 import { clockTime, usd } from "@/lib/format";
-import { answerQuestion, approveCharge, rejectCharge } from "../actions";
+import { answerQuestion, approveCharge, openPrivateCharge, rejectCharge, type OpenedPrivate } from "../actions";
 import { ChargeDetail } from "./ChargeDetail";
-import { Card, CategoryIcon, Empty, StatusText, TierTag, TimeAgo, Ticker } from "./ui";
+import { Card, CategoryIcon, Empty, PoweredBy, StatusText, TierTag, TimeAgo, Ticker } from "./ui";
 
 const rowMotion = {
   layout: "position",
@@ -34,6 +34,70 @@ function Signals({ signals }: { signals: string[] }) {
 
 /** One line per charge. The agent's evidence opens on tap. */
 function ChargeRow({ r, showName = true }: { r: FeedItem; showName?: boolean }) {
+  if (r.private) return showName ? <SealedRow r={r} /> : <PrivateRow r={r} />;
+  return <OpenRow r={r} showName={showName} />;
+}
+
+export function LockIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
+      <rect x="3" y="7" width="10" height="7" rx="1.75" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function LockBadge() {
+  return (
+    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-zinc-800 text-zinc-400">
+      <LockIcon className="h-4 w-4" />
+    </span>
+  );
+}
+
+/** Company view of a sealed personal charge: only the amount. Nothing to expand. */
+function SealedRow({ r }: { r: FeedItem }) {
+  return (
+    <div className="flex items-center gap-3.5 px-4 py-3.5 sm:px-5">
+      <LockBadge />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[17px] font-semibold text-zinc-400">Private charge</span>
+        <span className="block truncate text-[14px] text-zinc-500">{r.employeeName}, sealed by Oasis</span>
+      </span>
+      <span className="text-[17px] tabular-nums text-zinc-100">{usd(r.amount)}</span>
+    </div>
+  );
+}
+
+/** Employee's own view of a sealed charge: locked by default, they can open it, the company can't. */
+function PrivateRow({ r }: { r: FeedItem }) {
+  const [opened, setOpened] = useState<OpenedPrivate | null>(null);
+  const [pending, start] = useTransition();
+  const show = () => start(async () => setOpened(await openPrivateCharge(r.id)));
+  return (
+    <div className="flex items-start gap-3.5 px-4 py-3.5 sm:px-5">
+      <LockBadge />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[17px] font-semibold text-zinc-300">{opened?.ok ? opened.merchant : "Private charge"}</p>
+        <p className="text-[14px] text-zinc-500">Private, never shared. {clockTime(r.timestamp)}</p>
+        {!opened?.ok && (
+          <button onClick={show} disabled={pending} className="mt-1 text-[14px] text-sky-300 disabled:opacity-50">
+            {pending ? "Unsealing" : "Only you can see this. Show"}
+          </button>
+        )}
+        {opened?.ok && (
+          <p className="mt-1 text-[14px] leading-snug text-zinc-400">
+            {opened.reason} <span className="text-zinc-600">Sealed by {opened.sealedBy}, commitment {opened.commitment}</span>
+          </p>
+        )}
+        {opened && !opened.ok && <p className="mt-1 text-[13px] text-rose-300">{opened.error}</p>}
+      </div>
+      <span className="text-[17px] tabular-nums text-zinc-100">{usd(r.amount)}</span>
+    </div>
+  );
+}
+
+function OpenRow({ r, showName }: { r: FeedItem; showName: boolean }) {
   const [open, setOpen] = useState(false);
   const status = r.paidAt ? "paid" : r.status;
   const partial = r.paidAt && r.amountPaid != null && r.amountPaid < r.amount;
@@ -92,7 +156,7 @@ function List({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function LiveFeed({ feed }: { feed: FeedItem[] }) {
+export function LiveFeed({ feed, oasisLive = false }: { feed: FeedItem[]; oasisLive?: boolean }) {
   if (!feed.length) {
     return (
       <Card>
@@ -101,13 +165,16 @@ export function LiveFeed({ feed }: { feed: FeedItem[] }) {
     );
   }
   return (
-    <List>
-      {feed.map((r) => (
-        <motion.li key={r.id} {...rowMotion}>
-          <ChargeRow r={r} />
-        </motion.li>
-      ))}
-    </List>
+    <div>
+      <List>
+        {feed.map((r) => (
+          <motion.li key={r.id} {...rowMotion}>
+            <ChargeRow r={r} />
+          </motion.li>
+        ))}
+      </List>
+      {feed.some((r) => r.private) && <p className="mt-2 text-right"><PoweredBy by="Oasis" mock={!oasisLive} /></p>}
+    </div>
   );
 }
 
@@ -208,10 +275,12 @@ export function EmployeeView({
   employees,
   detail,
   onSelect,
+  oasisLive = false,
 }: {
   employees: EmployeeSummary[];
   detail: EmployeeDetail | null;
   onSelect: (id: string) => void;
+  oasisLive?: boolean;
 }) {
   return (
     <div className="space-y-5">
@@ -237,7 +306,7 @@ export function EmployeeView({
           <Empty title="Pick an employee" hint="See what the agent did for them today." />
         </Card>
       ) : (
-        <div className="grid items-start gap-8 lg:grid-cols-[23rem_1fr]">
+        <div className="grid items-start gap-8 grid-cols-[minmax(0,1fr)] lg:grid-cols-[23rem_minmax(0,1fr)]">
           {/* the employee's phone */}
           <div className="mx-auto w-full max-w-[23rem] rounded-[48px] border border-zinc-700 bg-black p-4 pb-6 pt-8">
             <p className="text-center text-[14px] text-zinc-500">Paid back to {detail.employee.name.split(" ")[0]} today</p>
@@ -266,7 +335,7 @@ export function EmployeeView({
             </div>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 px-1">
               <h2 className="text-[22px] font-semibold tracking-tight">Recent charges</h2>
               <p className="text-[14px] text-zinc-500">

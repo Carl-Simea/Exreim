@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import * as z from "zod/mini";
+import { usd } from "@/lib/format";
 
 /**
  * Demo checkout opened from a QR code. "Pay" POSTs to /api/charge (built by agent C):
  *
  * {
  *   phone: "+15551234567",          // E.164
- *   merchant: "CVS Pharmacy",
- *   category: "pharmacy",
+ *   merchant: "Staples",
+ *   category: "office_supplies",
  *   amount: 33.66,                   // dollars, tax included
  *   amountCents: 3366,
  *   subtotal: 31.68,
@@ -17,19 +19,40 @@ import { useEffect, useMemo, useState } from "react";
  * }
  */
 
-const MERCHANT = "CVS Pharmacy";
+const MERCHANT = "Staples";
+// seeded NYC office (lib/seed.ts OFFICE)
+const DEMO_OFFICE = { lat: 40.7549, lng: -73.984 };
 const TAX_RATE = 0.0625;
 
 type Item = { id: string; name: string; detail: string; price: number; emoji: string; tint: string };
 
 const ITEMS: Item[] = [
-  { id: "tp", name: "Ultra Soft Toilet Paper", detail: "12 Mega Rolls", price: 14.2, emoji: "🧻", tint: "bg-sky-50" },
-  { id: "soap", name: "Foaming Hand Soap", detail: "2 pack · 7.5 fl oz", price: 6.49, emoji: "🧼", tint: "bg-emerald-50" },
   { id: "paper", name: "Copy Paper, 8.5 x 11", detail: "500 sheets", price: 10.99, emoji: "📄", tint: "bg-amber-50" },
+  { id: "markers", name: "Dry-Erase Markers", detail: "4 pack", price: 7.49, emoji: "🖊️", tint: "bg-sky-50" },
+  { id: "snacks", name: "Snacks Variety Pack", detail: "30 ct", price: 15.99, emoji: "🍿", tint: "bg-emerald-50" },
 ];
 
 const round = (n: number) => Math.round(n * 100) / 100;
-const usd = (n: number) => `$${n.toFixed(2)}`;
+
+/** What /api/charge (agent C) answers. Everything optional: the screen degrades to "check your texts". zod/mini keeps the phone bundle small. */
+const Cut = z.looseObject({ item: z.string(), reason: z.string(), amount: z.number() });
+const ChargeResponse = z.looseObject({
+  orderId: z.optional(z.string()),
+  score: z.optional(z.looseObject({ tier: z.string(), reason: z.optional(z.string()) })),
+  action: z.optional(z.string()),
+  outcome: z.optional(z.string()),
+  payout: z.optional(z.looseObject({ amount: z.number(), status: z.optional(z.string()), rail: z.optional(z.string()) })),
+  policy: z.optional(
+    z.looseObject({
+      approvedAmount: z.number(),
+      requestedAmount: z.optional(z.number()),
+      status: z.optional(z.string()),
+      message: z.optional(z.string()),
+      excluded: z.catch(z.array(Cut), []),
+    }),
+  ),
+});
+type ChargeResponse = z.infer<typeof ChargeResponse>;
 
 function formatPhone(raw: string) {
   const d = raw.replace(/\D/g, "").replace(/^1(?=\d{10})/, "").slice(0, 10);
@@ -39,7 +62,7 @@ function formatPhone(raw: string) {
 }
 const digits = (p: string) => p.replace(/\D/g, "");
 
-type Status = { kind: "idle" } | { kind: "paying" } | { kind: "done"; order: string; total: number } | { kind: "error"; message: string };
+type Status = { kind: "idle" } | { kind: "paying" } | { kind: "done"; order: string; total: number; res: ChargeResponse; ms: number } | { kind: "error"; message: string };
 
 export default function Checkout() {
   const [phone, setPhone] = useState("");
@@ -70,6 +93,7 @@ export default function Checkout() {
     }
     if (status.kind === "paying") return;
     setStatus({ kind: "paying" });
+    const started = performance.now();
     localStorage.setItem("checkout_phone", digits(phone));
 
     try {
@@ -79,24 +103,36 @@ export default function Checkout() {
         body: JSON.stringify({
           phone: `+1${digits(phone)}`,
           merchant: MERCHANT,
-          category: "pharmacy",
+          category: "office_supplies",
           amount: total,
+          // the demo store is next to the office, bought right now
+          lat: DEMO_OFFICE.lat,
+          lng: DEMO_OFFICE.lng,
+          timestamp: new Date().toISOString(),
+          demo: true,
           amountCents: Math.round(total * 100),
           subtotal,
           tax,
           items: ITEMS.map((i) => ({ name: `${i.name} (${i.detail})`, quantity: 1, price: i.price })),
         }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || "Payment didn't go through. Try again.");
-      const order = String(data?.orderId ?? data?.id ?? Math.floor(100000 + Math.random() * 900000));
-      setStatus({ kind: "done", order: order.slice(-6).toUpperCase(), total });
+      const raw: unknown = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = z.object({ error: z.string() }).safeParse(raw);
+        if (res.status === 404) throw new Error("That number isn't registered for the demo. Use the phone number you signed up with.");
+        if (res.status === 429) throw new Error("Too many orders in a row. Wait a minute and try again.");
+        throw new Error(msg.success ? msg.data.error : "Payment didn't go through. Try again.");
+      }
+      const parsed = ChargeResponse.safeParse(raw);
+      const data: ChargeResponse = parsed.success ? parsed.data : {};
+      const order = (data.orderId ?? String(Math.floor(100000 + Math.random() * 900000))).replace(/[^a-z0-9]/gi, "");
+      setStatus({ kind: "done", order: order.slice(-6).toUpperCase(), total, res: data, ms: Math.round(performance.now() - started) });
     } catch (e) {
       setStatus({ kind: "error", message: e instanceof Error ? e.message : "Something went wrong." });
     }
   }
 
-  if (status.kind === "done") return <Success order={status.order} total={status.total} phone={phone} />;
+  if (status.kind === "done") return <Success order={status.order} total={status.total} phone={phone} res={status.res} ms={status.ms} />;
 
   return (
     <div className="min-h-[100dvh] bg-[#f4f4f5] text-zinc-900 antialiased" style={{ fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" }}>
@@ -212,8 +248,8 @@ function Header() {
     <header className="sticky top-0 z-10 bg-[#cc0000] text-white shadow-sm">
       <div className="mx-auto flex h-14 max-w-md items-center justify-between px-4">
         <div className="flex items-baseline gap-1.5">
-          <span className="text-[24px] font-black italic tracking-tight">CVS</span>
-          <span className="text-[15px] font-semibold lowercase tracking-tight opacity-95">pharmacy</span>
+          <span className="text-[24px] font-black tracking-tight">Staples</span>
+          <span className="text-[15px] font-semibold lowercase tracking-tight opacity-95">office</span>
         </div>
         <div className="flex items-center gap-1.5 text-[13px] font-medium opacity-95">
           <LockIcon /> Secure
@@ -223,32 +259,98 @@ function Header() {
   );
 }
 
-function Success({ order, total, phone }: { order: string; total: number; phone: string }) {
+type Outcome = { tone: "paid" | "wait" | "no"; title: string; body: string };
+
+function describe(res: ChargeResponse, total: number): Outcome {
+  const tier = res.score?.tier;
+  const paid = res.payout?.amount ?? null;
+  const cut = res.policy?.excluded ?? [];
+  if (res.policy?.status === "flagged" || res.payout?.status === "held")
+    return { tone: "wait", title: "Held for a quick review", body: res.policy?.message ?? "Finance will take a look. You'll get a text when it's paid." };
+  if (res.action === "reimburse" && paid != null) {
+    const done = res.payout?.status === "paid" || res.payout?.status === "succeeded";
+    const trimmed = paid < total - 0.005;
+    return {
+      tone: "paid",
+      title: done ? `${usd(paid)} paid back to you` : `${usd(paid)} on its way to you`,
+      body: trimmed ? `${usd(round(total - paid))} wasn't covered by policy.` : "Approved in full under company policy.",
+    };
+  }
+  if (res.outcome === "receipt_requested") return { tone: "wait", title: "Text us the receipt", body: "This one needs a receipt photo. Reply to our text with a picture and you'll be paid in seconds." };
+  if (res.outcome === "rejected" || res.policy?.status === "rejected")
+    return { tone: "no", title: "Not reimbursable", body: cut[0] ? `${cut[0].item}: ${cut[0].reason}` : res.policy?.message ?? "This purchase isn't covered by policy." };
+  if (res.action === "texted" || tier === "unsure") return { tone: "wait", title: "Was this for work?", body: "We just texted you. Reply Y or N and you'll be paid back right away if it was." };
+  if (res.action === "ignored" || tier === "personal") return { tone: "no", title: "Looks like a personal purchase", body: "Nothing to reimburse. If it was for work, reply to our text." };
+  return { tone: "wait", title: "Checking it against policy", body: "Check your texts. Your reimbursement is being reviewed right now." };
+}
+
+function Success({ order, total, phone, res, ms }: { order: string; total: number; phone: string; res: ChargeResponse; ms: number }) {
+  const o = describe(res, total);
+  const cut = res.policy?.excluded ?? [];
+  const steps = [
+    { label: "Charged to company card", done: true },
+    { label: res.score?.tier ? (res.score.tier === "work" ? "Scored as a work purchase" : `Scored as ${res.score.tier}`) : "Scored", done: Boolean(res.score) },
+    { label: "Checked against policy", done: Boolean(res.policy) || o.tone !== "wait" },
+    { label: o.tone === "paid" ? "Paid back" : o.tone === "no" ? "Closed" : "Waiting on you", done: o.tone !== "wait" },
+  ];
+  const dot = o.tone === "paid" ? "bg-emerald-400" : o.tone === "wait" ? "bg-amber-400" : "bg-zinc-500";
   return (
     <div className="min-h-[100dvh] bg-[#f4f4f5] text-zinc-900 antialiased" style={{ fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" }}>
       <Header />
-      <main className="mx-auto flex max-w-md flex-col items-center px-6 pt-16 text-center">
-        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500 text-4xl text-white shadow-[0_10px_30px_rgba(16,185,129,0.35)] animate-[pop_.4s_ease-out]">✓</div>
-        <h1 className="mt-6 text-[26px] font-bold tracking-tight">Order placed</h1>
-        <p className="mt-1 text-zinc-500">Order #{order}</p>
+      <main className="mx-auto flex max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
+        <div className="flex h-16 w-16 animate-[pop_.4s_ease-out] items-center justify-center rounded-full bg-emerald-500 text-3xl text-white shadow-[0_10px_30px_rgba(16,185,129,0.35)]">✓</div>
+        <h1 className="mt-5 text-[24px] font-bold tracking-tight">Order placed</h1>
+        <p className="mt-0.5 text-[14px] text-zinc-500">
+          Order #{order} · {usd(total)}
+          <br />
+          Receipt texted to <span className="whitespace-nowrap">{phone}</span>
+        </p>
 
-        <div className="mt-8 w-full rounded-2xl bg-white p-5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
-          <div className="flex justify-between text-[15px]">
-            <span className="text-zinc-500">Charged to Company card</span>
-            <span className="font-semibold tabular-nums">{usd(total)}</span>
+        <section className="mt-7 w-full animate-[rise_.5s_.15s_ease-out_both] overflow-hidden rounded-3xl bg-zinc-950 text-left text-white shadow-xl">
+          <div className="p-5">
+            <div className="flex items-center gap-2 text-[12px] font-medium uppercase tracking-[0.14em] text-zinc-400">
+              <span className={`h-2 w-2 rounded-full ${dot}`} /> Reimbursement
+            </div>
+            <p className="mt-2 text-[26px] font-semibold leading-tight tracking-tight tabular-nums">{o.title}</p>
+            <p className="mt-1.5 text-[14px] leading-snug text-zinc-400">{o.body}</p>
+            {cut.length > 0 && (
+              <ul className="mt-3 space-y-1 text-[13px]">
+                {cut.map((c) => (
+                  <li key={`${c.item}-${c.reason}`} className="flex justify-between gap-3 text-zinc-400">
+                    <span className="min-w-0">
+                      <span className="block truncate">
+                        <span className="text-rose-400">−</span> {c.item}
+                      </span>
+                      <span className="block pl-3 text-[12px] text-zinc-500">{c.reason}</span>
+                    </span>
+                    <span className="shrink-0 tabular-nums">{usd(c.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          <div className="mt-2 flex justify-between text-[15px]">
-            <span className="text-zinc-500">Receipt sent to</span>
-            <span className="font-medium tabular-nums">{phone}</span>
-          </div>
-        </div>
+          <ol className="space-y-2.5 border-t border-white/10 px-5 py-4">
+            {steps.map((s, i) => (
+              <li key={s.label} className="flex animate-[rise_.4s_ease-out_both] items-center gap-3 text-[14px]" style={{ animationDelay: `${0.3 + i * 0.15}s` }}>
+                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${s.done ? "bg-emerald-500 text-white" : "border border-dashed border-zinc-600 text-zinc-500"}`}>{s.done ? "✓" : ""}</span>
+                <span className={s.done ? "text-zinc-100" : "text-zinc-500"}>{s.label}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="border-t border-white/10 px-5 py-3 text-[12px] text-zinc-500">Decided in {ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`}, before you left the checkout.</p>
+        </section>
 
-        <div className="mt-4 flex w-full items-center gap-3 rounded-2xl bg-zinc-900 p-4 text-left text-white">
-          <span className="text-2xl">💬</span>
-          <p className="text-[14px] leading-snug">Check your texts. Your reimbursement is being reviewed against company policy right now.</p>
+        <div className="mt-4 flex w-full items-center gap-3 rounded-2xl bg-white p-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+          <span className="text-2xl" aria-hidden>
+            💬
+          </span>
+          <p className="text-[14px] leading-snug text-zinc-700">We texted <span className="whitespace-nowrap">{phone}</span> with the details. Reply to that text if anything looks wrong.</p>
         </div>
+        <button onClick={() => window.location.reload()} className="mt-6 text-[14px] font-medium text-[#cc0000]">
+          Start a new order
+        </button>
       </main>
-      <style>{`@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}`}</style>
+      <style>{`@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}@keyframes rise{0%{transform:translateY(10px);opacity:0}100%{transform:none;opacity:1}}`}</style>
     </div>
   );
 }
