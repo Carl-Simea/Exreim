@@ -1,4 +1,5 @@
 import twilio from "twilio";
+import { deps } from "@/lib/payout/deps";
 import { texts, usd } from "./messages";
 
 export type WorkCheckTx = { merchant: string; amount: number };
@@ -24,8 +25,23 @@ export function setSmsTransport(t: SmsTransport | null) {
 
 export const formatUsd = usd;
 
-/** Send any SMS. Logs instead of sending when Twilio keys are missing. Never throws. */
+/** Outbound text log (collection "messages") so the dashboard can show what was sent. Never throws. */
+async function logMessage(m: SentSms) {
+  try {
+    await (await deps.db()).collection("messages").insertOne({ ...m, createdAt: deps.now().toISOString() });
+  } catch {
+    // logging only
+  }
+}
+
+/** Send any SMS (and log it). Logs instead of sending when Twilio keys are missing. Never throws. */
 export async function sendSms(to: string, body: string): Promise<SentSms> {
+  const sent = await deliver(to, body);
+  await logMessage(sent);
+  return sent;
+}
+
+async function deliver(to: string, body: string): Promise<SentSms> {
   try {
     if (override) return { to, body, ...(await override(to, body)), mocked: true };
     if (smsIsMocked()) {

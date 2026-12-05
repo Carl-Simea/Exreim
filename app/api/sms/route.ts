@@ -4,7 +4,8 @@ import { rateLimit, SMS_LIMIT } from "@/lib/notify/ratelimit";
 import { TwilioInbound, twilioSignatureOk } from "@/lib/notify/twilio-signature";
 import { deps } from "@/lib/payout/deps";
 import { decide, pendingForManager } from "@/lib/payout/approvals";
-import { handleReceiptImage, startReimbursement, waitingReceiptFor } from "@/lib/payout/reimburse";
+import { handleReply } from "@/lib/notify/reply";
+import { handleReceiptImage, waitingReceiptFor } from "@/lib/payout/reimburse";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,40 +69,17 @@ export async function POST(req: Request) {
     return twiml();
   }
 
-  // 3. Y/N on the latest unsure charge
-  if (!isYes && !isNo) {
+  // 3. Y/N on the latest unsure charge. Anything else (or nothing unsure) while a receipt is
+  //    outstanding gets a reminder about the receipt instead of a generic answer.
+  const hasUnsure = await c.transactions.findOne({ employeeId: employee.id, status: "unsure" });
+  if (!hasUnsure || (!isYes && !isNo)) {
     const waiting = await waitingReceiptFor(employee.id);
     const wtx = waiting && (await c.transactions.findOne({ id: waiting.transactionId }));
-    await sendSms(phone, wtx ? texts.stillNeedReceipt(wtx.amount, wtx.merchant) : texts.replyYN());
-    return twiml();
+    if (wtx) {
+      await sendSms(phone, texts.stillNeedReceipt(wtx.amount, wtx.merchant));
+      return twiml();
+    }
   }
-
-  const tx = await c.transactions.findOne({ employeeId: employee.id, status: "unsure" }, { sort: { timestamp: -1 } });
-  if (!tx) {
-    const waiting = await waitingReceiptFor(employee.id);
-    const wtx = waiting && (await c.transactions.findOne({ id: waiting.transactionId }));
-    await sendSms(phone, wtx ? texts.stillNeedReceipt(wtx.amount, wtx.merchant) : texts.nothingPending());
-    return twiml();
-  }
-
-  // Claim it atomically: a double "Y" only gets past here once.
-  const next = isYes ? "work" : "personal";
-  const claimed = await c.transactions.updateOne({ id: tx.id, status: "unsure" }, { $set: { status: next } });
-  if (claimed.modifiedCount !== 1) return twiml();
-
-  await c.feedback.insertOne({
-    transactionId: tx.id,
-    employeeId: employee.id,
-    answer: next,
-    channel: "sms",
-    createdAt: deps.now().toISOString(),
-  });
-
-  if (isNo) {
-    await sendSms(phone, texts.markedPersonal(tx.amount, tx.merchant));
-    return twiml();
-  }
-
-  await startReimbursement({ ...tx, status: "work" }, employee);
+  await handleReply(phone, text, { channel: "sms" });
   return twiml();
 }

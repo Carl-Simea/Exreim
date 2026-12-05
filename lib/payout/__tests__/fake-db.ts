@@ -182,6 +182,8 @@ export class FakeDb {
       feedback: c("feedback"),
       companies: c("companies"),
       calendar: c("calendar"),
+      receipts: c("receipts"),
+      messages: c("messages"),
     };
   }
 }
