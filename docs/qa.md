@@ -52,3 +52,15 @@ Pages checked: `/`, `/demo`, `/try`, `/checkout`, `/qr`, `/policy`, `/policy/rec
 - Texts, Stripe/USDC payouts, Monk invoices, the Gemini explainer and Archil snapshots are mocked in DEMO_MODE.
   Scoring, policy, the ledger, the Oasis sealing logic and the dashboard data are real.
 - Re-run the pass: `node qa.cjs https://exreim.vercel.app` (Playwright). The script is in the integrator's scratchpad, not in the repo.
+
+## WhatsApp channel (main `8ef0bd9`, live)
+| Check | Result |
+|---|---|
+| Full 11-item pass above, re-run after the WhatsApp change | ✅ 11/11 |
+| Buy with `whatsapp: true` → work check logged on the WhatsApp channel | ✅ "You spent $33.66 at CVS Pharmacy. Work expense? Reply Y or N" |
+| `POST /api/whatsapp` from `whatsapp:+1…` with "Y" → paid | ✅ paid $33.66, "Paid back…" sent on WhatsApp |
+| `/demo` shows the channel per message | ✅ WhatsApp badges (verified locally with a screenshot; live state API returns `channel`) |
+| Real phone over real WhatsApp | ⏳ needs Twilio env vars on Vercel + sandbox webhook, see `docs/whatsapp.md` |
+
+Live texts are still "simulated" because Vercel has no Twilio keys yet. The /checkout toggle shows up once
+`TWILIO_WHATSAPP_FROM` + `TWILIO_SANDBOX_CODE` are set.
