@@ -57,6 +57,7 @@ export type EmailReceipt = {
   merchant: string;
   amount?: number;
   timestamp?: string;
+  shipTo?: { label?: string; lat: number; lng: number }; // shipped orders only
 };
 
 export type ScoringContext = {
@@ -70,6 +71,7 @@ export type ScoringContext = {
   // "now" for recency weighting; defaults to the charge timestamp
   now?: string;
   clients?: ClientRef[];
+  role?: string; // employee's job title, e.g. "Account Executive"
   // past billable tags for this employee (merchant -> client), for history-based suggestions
   billingHistory?: { merchant: string; client: string }[];
 };
@@ -84,7 +86,7 @@ export type MerchantInfo = {
   mock?: boolean; // came from a sponsor mock (no API key)
 };
 
-export type SignalKey = "calendar" | "trip" | "office" | "merchantType" | "feedback" | "receipt";
+export type SignalKey = "calendar" | "trip" | "office" | "merchantType" | "feedback" | "receipt" | "shipping" | "recurring" | "role";
 
 export type SignalResult = {
   key: SignalKey;
@@ -130,5 +132,6 @@ export type ScoreResult = {
   breakdown: SignalResult[];
   bars: BreakdownBar[];
   learned?: "work" | "personal";
+  guard?: string; // why the gift guard capped this at unsure
   billable?: import("./clients").BillableTag;
 };

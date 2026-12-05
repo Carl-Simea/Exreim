@@ -18,6 +18,7 @@ export const EmployeeDoc = z.object({
   office: z.object({ lat: z.number(), lng: z.number() }),
   workHours: z.object({ start: z.number(), end: z.number(), days: z.array(z.number()).optional() }),
   timezone: z.string().optional(),
+  role: z.string().optional(),
 });
 export const EventDoc = z.object({
   employeeId: z.string(),
@@ -38,7 +39,13 @@ export const TxDoc = z.object({
   lng: z.number(),
   status: z.string(),
 });
-export const ReceiptDoc = z.object({ employeeId: z.string(), merchant: z.string(), amount: z.number(), timestamp: z.string() });
+export const ReceiptDoc = z.object({
+  employeeId: z.string(),
+  merchant: z.string(),
+  amount: z.number(),
+  timestamp: z.string(),
+  shipTo: z.object({ label: z.string().optional(), lat: z.number(), lng: z.number() }).optional(),
+});
 export const FeedbackDoc = z.object({ transactionId: z.string(), employeeId: z.string(), answer: z.string(), createdAt: z.string() });
 
 export type Docs = {
@@ -78,7 +85,7 @@ export function buildContext(d: Docs, asOf?: string): ScoringContext {
       amount: tx.amount,
     });
   }
-  const receipts: EmailReceipt[] = d.receipts.map((r) => ({ merchant: r.merchant, amount: r.amount, timestamp: r.timestamp }));
+  const receipts: EmailReceipt[] = d.receipts.map((r) => ({ merchant: r.merchant, amount: r.amount, timestamp: r.timestamp, shipTo: r.shipTo }));
   return {
     calendarEvents: d.events.map((e) => ({
       title: e.title,
@@ -98,6 +105,7 @@ export function buildContext(d: Docs, asOf?: string): ScoringContext {
     },
     feedback,
     receipts,
+    role: d.employee.role,
     charges: asOf ? d.charges.filter((c) => new Date(c.timestamp).getTime() <= cutoff) : d.charges,
   };
 }

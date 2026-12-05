@@ -2,6 +2,7 @@ import { distanceKm, formatClock, formatMiles, localTime, merchantsMatch } from 
 import { categoryWorkScore, cleanDescriptor } from "./merchant";
 import { feedbackStats } from "./memory";
 import { AWAY_KM, describeTrip, inferTrips, matchTrip } from "./trips";
+import { recurringSignal, roleSignal, shippingSignal } from "./signals2";
 import type { MerchantInfo, ScoringConfig, ScoringContext, SignalResult, Transaction, Trip } from "./types";
 
 const HOUR = 60 * 60 * 1000;
@@ -15,6 +16,10 @@ export const SPEC_WEIGHTS = {
   merchantType: 0.1,
   feedback: 0.1,
   receipt: 0.1,
+  // phase 3; only count when they have data (otherwise left out of the average)
+  shipping: 0.1,
+  recurring: 0.1,
+  role: 0.1,
 } as const;
 
 const TRAVEL_EVENT = /\b(flight|fly|train to|amtrak)\b|\b[A-Z]{2} ?\d{2,4}\b.*->/i;
@@ -89,11 +94,15 @@ export function tripSignal(tx: Transaction, ctx: ScoringContext, m: MerchantInfo
   return { key: "trip", value, weight: cfg.weights.trip, note: confirmed ? `on ${label}` : `possible trip: ${label}`, detail, ref: hit.trip.id };
 }
 
+// online purchases: the card location is just the billing address, so "near the office" means nothing
+export const ONLINE_CATEGORIES = new Set(["marketplace", "software", "streaming", "digital", "gaming", "food delivery"]);
+
 // 3. near office during work hours
-export function officeSignal(tx: Transaction, ctx: ScoringContext, cfg: ScoringConfig): SignalResult {
+export function officeSignal(tx: Transaction, ctx: ScoringContext, cfg: ScoringConfig, m?: MerchantInfo): SignalResult {
   const o = ctx.office;
   const w = cfg.weights.office;
   if (!o) return { key: "office", value: 0, weight: w };
+  if (m && ONLINE_CATEGORIES.has(m.category) && m.category !== "food delivery") return { key: "office", value: 0, weight: w, applicable: false };
   const awayKm = distanceKm(tx.lat, tx.lng, o.lat, o.lng);
   // out of town: being away from the office says nothing, so drop this signal from the score
   if (awayKm >= AWAY_KM) return { key: "office", value: 0, weight: w, applicable: false, note: undefined };
@@ -124,7 +133,7 @@ export function merchantTypeSignal(m: MerchantInfo, cfg: ScoringConfig): SignalR
     value: v,
     weight: cfg.weights.merchantType,
     note: cat ? `${m.name} (${cat})` : undefined,
-    detail: !cat ? undefined : v >= 0.7 ? `${cat} is usually a work expense` : v <= 0.2 ? `${cat} is usually personal` : undefined,
+    detail: !cat ? undefined : v >= 0.7 ? `${cat} ${cat.endsWith("s") ? "are" : "is"} usually a work expense` : v <= 0.2 ? `${cat} ${cat.endsWith("s") ? "are" : "is"} usually personal` : undefined,
   };
 }
 
@@ -179,9 +188,12 @@ export function allSignals(tx: Transaction, ctx: ScoringContext, m: MerchantInfo
   return [
     calendarSignal(tx, ctx, m, cfg),
     tripSignal(tx, ctx, m, cfg, trips),
-    officeSignal(tx, ctx, cfg),
+    officeSignal(tx, ctx, cfg, m),
     merchantTypeSignal(m, cfg),
     feedbackSignal(tx, ctx, m, cfg),
     receiptSignal(tx, ctx, m, cfg),
+    shippingSignal(tx, ctx, m, cfg),
+    recurringSignal(tx, ctx, m, cfg),
+    roleSignal(ctx, m, cfg),
   ];
 }

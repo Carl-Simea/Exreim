@@ -9,6 +9,7 @@ export type LabeledCharge = Transaction & { label: Label; note: string };
 type Employee = {
   id: string;
   name: string;
+  role?: string;
   office: ScoringContext["office"];
   calendarEvents: ScoringContext["calendarEvents"];
   receipts: NonNullable<ScoringContext["receipts"]>;
@@ -30,6 +31,7 @@ export function contextFor(ds: Dataset, tx: LabeledCharge): ScoringContext {
   const t = new Date(tx.timestamp).getTime();
   return {
     office: emp.office,
+    role: emp.role,
     calendarEvents: emp.calendarEvents,
     trips: [],
     receipts: emp.receipts,

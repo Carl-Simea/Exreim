@@ -8,13 +8,14 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SPEC_CONFIG } from "../../lib/scoring";
 import type { ScoringConfig, SignalKey } from "../../lib/scoring";
+import { giftGuard } from "../../lib/scoring/signals2";
 import { loadDataset, metrics, pct, score, type LabeledCharge } from "./lib";
 
 const N = Number(process.argv.find((a) => /^\d+$/.test(a)) ?? 60000);
 const WRITE = process.argv.includes("--write");
 const PREC = 0.97;
 const MAX_UNSURE = 0.18;
-const KEYS: SignalKey[] = ["calendar", "trip", "office", "merchantType", "feedback", "receipt"];
+const KEYS: SignalKey[] = ["calendar", "trip", "office", "merchantType", "feedback", "receipt", "shipping", "recurring", "role"];
 
 const ds = loadDataset();
 
@@ -26,13 +27,22 @@ type Fast = {
   possibleTrip: boolean;
   noHistory: boolean;
   learned?: "work" | "personal";
+  gift: boolean; // gift guard would cap a "work" result at unsure (same rule as the real scorer)
 };
 const fast: Fast[] = score(ds, ds.charges, SPEC_CONFIG).map(({ tx, r }) => {
   const sig = {} as Fast["sig"];
   for (const s of r.breakdown) sig[s.key] = { v: s.value, on: s.applicable !== false };
   const trip = r.breakdown.find((s) => s.key === "trip");
   const fb = r.breakdown.find((s) => s.key === "feedback");
-  return { id: tx.id, label: tx.label, sig, possibleTrip: !!trip?.note?.startsWith("possible"), noHistory: !fb?.note, learned: r.learned };
+  return {
+    id: tx.id,
+    label: tx.label,
+    sig,
+    possibleTrip: !!trip?.note?.startsWith("possible"),
+    noHistory: !fb?.note,
+    learned: r.learned,
+    gift: giftGuard(r.merchant, r.breakdown) !== null,
+  };
 });
 
 function tierOf(f: Fast, c: ScoringConfig): "work" | "unsure" | "personal" {
@@ -50,6 +60,7 @@ function tierOf(f: Fast, c: ScoringConfig): "work" | "unsure" | "personal" {
   let sc = num / (den || 1);
   if (f.learned === "work") sc = Math.max(sc, c.workThreshold);
   if (f.learned === "personal") sc = Math.min(sc, c.unsureThreshold - 0.01);
+  if (sc >= c.workThreshold && f.gift && f.learned !== "work") return "unsure";
   return sc >= c.workThreshold ? "work" : sc >= c.unsureThreshold ? "unsure" : "personal";
 }
 
@@ -79,6 +90,9 @@ function tune(set: Fast[], seed: number): ScoringConfig | null {
   const feasible: { c: ScoringConfig; acc: number; dist: number }[] = [];
   for (let i = 0; i < N; i++) {
     const raw = KEYS.map(() => 0.05 + rand());
+    // shipping has a single labeled example: it can't be learned, so its weight is set by design (>= 0.15)
+    const si = KEYS.indexOf("shipping");
+    raw[si] = Math.max(raw[si], 0.15 * raw.reduce((a, b) => a + b, 0) / (1 - 0.15));
     const sum = raw.reduce((a, b) => a + b, 0);
     const weights = Object.fromEntries(KEYS.map((k, j) => [k, r2(raw[j] / sum)])) as ScoringConfig["weights"];
     const work = r2(0.45 + rand() * 0.45);
