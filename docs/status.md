@@ -2,6 +2,14 @@
 
 Branch `integration` → merged into `main` (Vercel deploys main).
 
+## 2026-12-05 17:40 UTC (re-merge #1)
+
+New: agent-a (Oasis redacted personal charges, Coder template, time-series activity chart, after() fallback),
+agent-c (docs), agent-d (checkout confirmation with real outcome + `/qr`, policy → receipt link). All merged clean.
+Build passes, tsc clean, tests 156/156, `npm run e2e` 9/9 (new Oasis step) with zero keys,
+HTTP loop (checkout → unsure text → Y → policy cut → approve → paid → Monk rebill → money flow) passes. `/qr` 200.
+Nothing newly broken. Still mocked: same list as below.
+
 ## 2026-12-05 17:36 UTC
 
 **Merged:** agent-a, agent-b, agent-c, agent-d (agent-a already carried earlier merges of b/c/d).
