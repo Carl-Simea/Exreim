@@ -282,13 +282,13 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
               <ActivityChart data={data.activity} />
               {data.latency && <LatencyPanel initial={data.latency} pollMs={0} />}
               {data.moneyFlow && <MoneyFlowPanel initial={data.moneyFlow} pollMs={0} />}
-              <LiveFeed feed={data.feed} />
+              <LiveFeed feed={data.feed} oasisLive={data.oasis === "rofl"} />
               <ClientGraphPanel />
             </div>
           )}
           {tab === "approvals" && <Approvals items={data.approvals} />}
           {tab === "employee" && (
-            <EmployeeView employees={data.employees} detail={data.employee} onSelect={(emp) => go({ emp, tab: "employee" })} />
+            <EmployeeView employees={data.employees} detail={data.employee} oasisLive={data.oasis === "rofl"} onSelect={(emp) => go({ emp, tab: "employee" })} />
           )}
         </motion.section>
       </AnimatePresence>

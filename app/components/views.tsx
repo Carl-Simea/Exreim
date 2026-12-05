@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useState, useTransition } from "react";
 import type { ApprovalItem, EmployeeDetail, EmployeeSummary, FeedItem } from "@/lib/dashboard";
 import { clockTime, usd } from "@/lib/format";
-import { answerQuestion, approveCharge, rejectCharge } from "../actions";
+import { answerQuestion, approveCharge, openPrivateCharge, rejectCharge, type OpenedPrivate } from "../actions";
 import { ChargeDetail } from "./ChargeDetail";
 import { Card, Empty, PoweredBy, StatusText, TierTag, TimeAgo, Ticker } from "./ui";
 
@@ -35,15 +35,24 @@ function ChargeRow({ r, showName = true }: { r: FeedItem; showName?: boolean }) 
       <div className="min-w-0">
         <div className="flex items-center gap-2.5">
           <TierTag tier={r.tier} />
-          <span className="truncate text-[15px] font-medium text-zinc-100">{r.merchant}</span>
+          {r.private ? (
+            <span className="flex min-w-0 items-center gap-1.5 text-[15px] font-medium text-zinc-400">
+              <LockIcon className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+              <span className="truncate">Private charge</span>
+            </span>
+          ) : (
+            <span className="truncate text-[15px] font-medium text-zinc-100">{r.merchant}</span>
+          )}
         </div>
         <div className="mt-1 truncate text-xs text-zinc-500">
           {showName && <>{r.employeeName} · </>}
-          {r.category.replace(/_/g, " ")} · {clockTime(r.timestamp)}
+          {r.private ? "sealed by Oasis" : r.category.replace(/_/g, " ")} · {clockTime(r.timestamp)}
         </div>
       </div>
       <div className="order-3 col-span-2 min-w-0 md:order-none md:col-span-1">
-        {r.reason ? (
+        {r.private ? (
+          <p className="text-sm leading-relaxed text-zinc-500">Personal. Where and what stay sealed to {showName ? r.employeeName.split(" ")[0] : "the employee"}; the company only sees the amount.</p>
+        ) : r.reason ? (
           <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-sm leading-relaxed text-zinc-300">
             {r.reason}
           </motion.p>
@@ -66,9 +75,68 @@ function ChargeRow({ r, showName = true }: { r: FeedItem; showName?: boolean }) 
   );
 }
 
+export function LockIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
+      <rect x="3" y="7" width="10" height="7" rx="1.75" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Employee's own view of a sealed charge: locked by default, they can open it, the company can't. */
+function PrivateRow({ r }: { r: FeedItem }) {
+  const [opened, setOpened] = useState<OpenedPrivate | null>(null);
+  const [pending, start] = useTransition();
+  const show = () => start(async () => setOpened(await openPrivateCharge(r.id)));
+  return (
+    <div className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 px-5 py-4">
+      <div className="min-w-0">
+        <div className="flex items-center gap-2.5">
+          <TierTag tier="personal" />
+          <AnimatePresence mode="wait" initial={false}>
+            {opened?.ok ? (
+              <motion.span key="open" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="truncate text-[15px] font-medium text-zinc-100">
+                {opened.merchant}
+              </motion.span>
+            ) : (
+              <motion.span key="locked" exit={{ opacity: 0, y: -4 }} className="flex items-center gap-1.5 text-[15px] font-medium text-zinc-400">
+                <LockIcon className="h-3.5 w-3.5 text-zinc-500" />
+                Private charge
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+          <span className="inline-flex items-center gap-1 rounded-md border border-violet-400/20 bg-violet-400/[0.06] px-1.5 py-0.5 text-[11px] font-medium text-violet-200">
+            <LockIcon className="h-3 w-3" /> Private, never shared
+          </span>
+          <span>{clockTime(r.timestamp)}</span>
+          {!opened?.ok && (
+            <button onClick={show} disabled={pending} className="text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline disabled:opacity-50">
+              {pending ? "Unsealing…" : "Only you can see this. Show"}
+            </button>
+          )}
+        </div>
+        {opened?.ok && (
+          <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-2 text-sm leading-relaxed text-zinc-400">
+            {opened.reason} <span className="text-zinc-600">· sealed by {opened.sealedBy} · commitment {opened.commitment}…</span>
+          </motion.p>
+        )}
+        {opened && !opened.ok && <p className="mt-2 text-xs text-rose-300">{opened.error}</p>}
+      </div>
+      <div className="text-right">
+        <div className="text-[15px] font-medium tabular-nums text-zinc-100">{usd(r.amount)}</div>
+        <TimeAgo iso={r.timestamp} className="text-[11px] text-zinc-600" />
+      </div>
+    </div>
+  );
+}
+
 /** Feed row: tap to see why (per-signal bars + where the merchant name came from). */
 function ExpandableRow({ r }: { r: FeedItem }) {
   const [open, setOpen] = useState(false);
+  if (r.private) return <ChargeRow r={r} />; // nothing to explain: the reasons are sealed
   return (
     <div className={`transition-colors ${open ? "bg-white/[0.02]" : "hover:bg-white/[0.015]"}`}>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="block w-full text-left">
@@ -79,7 +147,7 @@ function ExpandableRow({ r }: { r: FeedItem }) {
   );
 }
 
-export function LiveFeed({ feed }: { feed: FeedItem[] }) {
+export function LiveFeed({ feed, oasisLive = false }: { feed: FeedItem[]; oasisLive?: boolean }) {
   return (
     <Card className="overflow-hidden">
       <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
@@ -87,6 +155,7 @@ export function LiveFeed({ feed }: { feed: FeedItem[] }) {
         <div className="flex gap-1.5">
           <PoweredBy by="MongoDB" />
           <PoweredBy by="Gemini" />
+          {feed.some((r) => r.private) && <PoweredBy by="Oasis" mock={!oasisLive} />}
         </div>
       </div>
       {feed.length === 0 ? (
@@ -224,10 +293,12 @@ export function EmployeeView({
   employees,
   detail,
   onSelect,
+  oasisLive = false,
 }: {
   employees: EmployeeSummary[];
   detail: EmployeeDetail | null;
   onSelect: (id: string) => void;
+  oasisLive?: boolean;
 }) {
   return (
     <div className="space-y-4">
@@ -269,12 +340,15 @@ export function EmployeeView({
               </Card>
             </div>
             <Card className="overflow-hidden">
-              <div className="border-b border-white/[0.06] px-5 py-3.5 text-sm font-medium text-zinc-300">Recent charges</div>
+              <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
+                <span className="text-sm font-medium text-zinc-300">Recent charges</span>
+                {detail.charges.some((r) => r.private) && <PoweredBy by="Oasis" mock={!oasisLive} />}
+              </div>
               <ul className="divide-y divide-white/[0.05]">
                 <AnimatePresence initial={false}>
                   {detail.charges.map((r) => (
                     <motion.li key={r.id} {...rowMotion}>
-                      <ChargeRow r={r} showName={false} />
+                      {r.private ? <PrivateRow r={r} /> : <ChargeRow r={r} showName={false} />}
                     </motion.li>
                   ))}
                 </AnimatePresence>

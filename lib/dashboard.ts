@@ -4,6 +4,7 @@ import { startOfTodayNY } from "./time";
 import { moneyFlow, type MoneyFlow } from "./payout/rebill";
 import { latencyReport, type LatencyReport } from "./payout/timing";
 import { activity, type ActivityBucket } from "./sponsors/mongodb-live";
+import { oasisMode } from "./sponsors/oasis";
 import type { Decision, Employee, Tier, Transaction, TransactionStatus } from "./types";
 
 export type FeedItem = {
@@ -22,6 +23,8 @@ export type FeedItem = {
   decidedAt: string | null;
   paidAt: string | null;
   amountPaid: number | null;
+  /** Oasis-sealed personal charge: merchant/location/reason are not in the company db */
+  private: boolean;
 };
 
 export type ApprovalItem = FeedItem & { holdReason: string | null; payoutAmount: number | null };
@@ -56,6 +59,8 @@ export type DashboardData = {
   latency: LatencyReport | null;
   /** daily buckets off the charge_events time-series collection */
   activity: ActivityBucket[];
+  /** "rofl" when personal charges go to a real Oasis enclave, else "mock" */
+  oasis: "rofl" | "mock";
   generatedAt: string;
 };
 
@@ -81,6 +86,7 @@ function join(txs: Tx[], decs: Decision[], names: Map<string, string>): FeedItem
       decidedAt: d?.createdAt ?? null,
       paidAt: d?.paidAt ?? null,
       amountPaid: d?.amountPaid ?? null,
+      private: d?.private ?? false,
     };
   });
 }
@@ -150,6 +156,7 @@ export async function getDashboardData(opts: { employeeId?: string; feedLimit?: 
     // agent C's money out vs rebilled-to-clients summary (Monk); never let it break the page
     moneyFlow: await moneyFlow({ sinceDays: 30, limit: 6 }).catch(() => null),
     latency: await latencyReport(8).catch(() => null),
+    oasis: oasisMode(),
     activity: await activity(new Date(Date.now() - 21 * 86_400_000), "day").catch(() => []),
     generatedAt: new Date().toISOString(),
   };

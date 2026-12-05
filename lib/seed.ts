@@ -23,6 +23,7 @@ import { buildContext } from "./context";
 import { checkPolicy } from "./policy/check";
 import { DEFAULT_RULES } from "./policy/defaults";
 import { resetTimeSeries } from "./sponsors/mongodb-live";
+import { PRIVATE_REASON, redactTransaction, sealLocally } from "./sponsors/oasis";
 import { NY, CHI, zoned, todayNY } from "./time";
 
 export { NY, CHI, zoned, todayNY };
@@ -403,6 +404,20 @@ export async function seedDatabase(db: Db, now = new Date()) {
   const copy = <T extends object>(xs: T[]) => xs.map((x) => ({ ...x }));
   await db.collection("companies").insertOne({ ...data.company });
   await db.collection("employees").insertMany(copy(data.employees));
+  // Oasis: personal charges nobody was asked about are sealed, same as live ones (answered ones
+  // stay in the clear: the employee told us themselves)
+  const answered = new Set(data.feedback.map((f) => f.transactionId));
+  const txIndex = new Map(data.transactions.map((t, i) => [t.id, i]));
+  for (const d of data.decisions) {
+    const i = txIndex.get(d.transactionId);
+    if (d.tier !== "personal" || answered.has(d.transactionId) || i == null) continue;
+    const t = data.transactions[i];
+    d.sealed = sealLocally(t, { score: d.score ?? 0, reason: d.reason, signals: d.signals });
+    d.private = true;
+    d.reason = PRIVATE_REASON;
+    d.signals = [];
+    data.transactions[i] = redactTransaction(t);
+  }
   await db.collection("transactions").insertMany(copy(data.transactions));
   await db.collection("calendar").insertMany(copy(data.calendar));
   await db.collection("receipts").insertMany(copy(data.receipts));

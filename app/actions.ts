@@ -10,6 +10,7 @@ import { handleReply, type ReplyResult } from "@/lib/notify/reply";
 import type { MerchantSourceCard } from "@/lib/scoring/cards";
 import { getClientGraphData, getMerchantCard, getScoreBreakdown, type ClientGraphData } from "@/lib/scoring/dashboard";
 import type { ScoreBreakdown } from "@/lib/scoring";
+import { attestationLabel, openForEmployee } from "@/lib/sponsors/oasis";
 
 const TxId = z.string().min(1).max(100);
 const Answer = z.enum(["work", "personal"]);
@@ -127,6 +128,33 @@ export async function explainCharge(transactionId: string): Promise<ChargeExplan
 export async function loadClientGraph(): Promise<{ ok: true; data: ClientGraphData } | ActionError> {
   try {
     return { ok: true, data: await getClientGraphData({ days: 60 }) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export type OpenedPrivate = { ok: true; merchant: string; category: string; reason: string; sealedBy: string; commitment: string } | ActionError;
+
+/**
+ * Employee view only: decrypt one of *your* Oasis-sealed personal charges. In production this runs
+ * in the employee's own session (the enclave checks their identity); company views never call it.
+ */
+export async function openPrivateCharge(transactionId: string): Promise<OpenedPrivate> {
+  const id = TxId.safeParse(transactionId);
+  if (!id.success) return { ok: false, error: "bad transaction id" };
+  try {
+    const c = await collections();
+    const d = await c.decisions.findOne({ transactionId: id.data, private: true });
+    if (!d?.sealed) return { ok: false, error: "not a sealed charge" };
+    const details = await openForEmployee(d.employeeId, d.sealed);
+    return {
+      ok: true,
+      merchant: details.merchant,
+      category: details.category,
+      reason: details.reason,
+      sealedBy: attestationLabel(d.sealed.attestation),
+      commitment: d.sealed.commitment.slice(0, 12),
+    };
   } catch (e) {
     return fail(e);
   }
