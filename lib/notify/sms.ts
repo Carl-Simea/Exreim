@@ -6,7 +6,7 @@ import { isSimSms, saveSimMessage, simAppNumber } from "./sim";
 
 export type Channel = "sms" | "whatsapp";
 export type WorkCheckTx = { merchant: string; amount: number };
-export type SentSms = { to: string; body: string; sid: string; mocked: boolean; channel?: Channel };
+export type SentSms = { to: string; body: string; sid: string; mocked: boolean; channel?: Channel; error?: string };
 export type SmsTransport = (to: string, body: string, channel: Channel) => Promise<{ sid: string }>;
 
 /** "+1 (555) 123-4567", "5551234567", "whatsapp:+15551234567" -> "+15551234567" */
@@ -52,6 +52,7 @@ const on = (v?: string) => /^(1|true|yes|on)$/i.test(v ?? "");
  * WhatsApp is only used by phones that opted in and joined the sandbox, so it sends for real when configured.
  * DEMO_MOCK_TEXTS=1 simulates everything.
  */
+
 export function realSend(channel: Channel): boolean {
   if (on(process.env.DEMO_MOCK_TEXTS) || !canSend(channel)) return false;
   if (isDemo() && channel === "sms") return on(process.env.DEMO_REAL_SMS);
@@ -80,13 +81,29 @@ export async function setChannel(phone: string, channel: Channel): Promise<void>
   }
 }
 
-export async function channelFor(phone: string): Promise<Channel> {
+async function savedChannel(phone: string): Promise<Channel | null> {
   try {
     const row = await (await deps.db()).collection("channels").findOne({ phone: normPhone(phone) });
-    return row?.channel === "whatsapp" ? "whatsapp" : "sms";
+    return row?.channel === "whatsapp" || row?.channel === "sms" ? row.channel : null;
   } catch {
-    return "sms";
+    return null;
   }
+}
+
+/**
+ * The channel a text to this phone really goes out on.
+ * - Opted into WhatsApp: WhatsApp.
+ * - Otherwise, if SMS would only be simulated here (DEMO_MODE, no TWILIO_NUMBER) but WhatsApp can
+ *   really send (TWILIO_SID + TWILIO_TOKEN + TWILIO_WHATSAPP_FROM): WhatsApp. A configured Twilio never
+ *   silently simulates. (The sandbox's own "join" message never reaches our webhook, so we can't wait for it.)
+ * - Else SMS.
+ */
+export async function channelFor(phone: string): Promise<Channel> {
+  const saved = await savedChannel(phone);
+  if (saved === "whatsapp") return "whatsapp";
+  // SMS_MODE=sim is a deliberate choice: those texts go to the /phone simulator
+  if (realSend("whatsapp") && !isSimSms() && !realSend("sms")) return "whatsapp";
+  return "sms";
 }
 
 /** Outbound text log (collection "messages") so the dashboard can show what was sent. Never throws. */
@@ -125,7 +142,9 @@ async function deliver(to: string, body: string, channel: Channel): Promise<Sent
       return { ...base, sid: isDemo() ? demoIds.twilioSid() : `mock_${Date.now()}`, mocked: true };
     }
     try {
-      return { ...base, ...(await twilioTransport(to, body, channel)), mocked: false };
+      const sent = await twilioTransport(to, body, channel);
+      console.info(`[${channel}] sent via twilio -> ${to}: ${sent.sid}`);
+      return { ...base, ...sent, mocked: false };
     } catch (first) {
       // 63015/21608 etc: not joined / unverified. Retrying won't help.
       const code = (first as { code?: number })?.code;
@@ -137,7 +156,8 @@ async function deliver(to: string, body: string, channel: Channel): Promise<Sent
   } catch (err) {
     // a failed text must never undo or block a payout that already happened
     console.error(`[${channel}] send to ${to} failed`, err);
-    return { ...base, sid: "failed", mocked: false };
+    const e = err as { code?: number; message?: string };
+    return { ...base, sid: "failed", mocked: false, error: `${e?.code ? `${e.code} ` : ""}${e?.message ?? String(err)}`.slice(0, 300) };
   }
 }
 

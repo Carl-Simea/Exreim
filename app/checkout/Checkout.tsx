@@ -40,7 +40,7 @@ type Status = { kind: "idle" } | { kind: "paying" } | { kind: "done"; ev: Ev; ms
 export default function Checkout({ store, whatsapp = null }: { store: Store; whatsapp?: WhatsApp | null }) {
   const [phone, setPhone] = useState("");
   const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [useWa, setUseWa] = useState(false);
+  const [useWa, setUseWa] = useState(true);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const phoneRef = useRef<HTMLInputElement>(null);
   const { subtotal, tax, tip, total } = totals(store);
@@ -49,7 +49,7 @@ export default function Checkout({ store, whatsapp = null }: { store: Store; wha
   useEffect(() => {
     const saved = localStorage.getItem("checkout_phone");
     if (saved) setPhone(formatPhone(saved));
-    if (localStorage.getItem("checkout_whatsapp") === "1") setUseWa(true);
+    setUseWa(localStorage.getItem("checkout_whatsapp") !== "0");
   }, []);
   const channel: Channel = whatsapp && useWa ? "whatsapp" : "sms";
 

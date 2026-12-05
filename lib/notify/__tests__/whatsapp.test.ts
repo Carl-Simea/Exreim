@@ -98,3 +98,46 @@ test("DEMO_MODE: SMS stays simulated, WhatsApp sends for real once configured", 
   process.env.DEMO_MOCK_TEXTS = "1";
   assert.equal(realSend("whatsapp"), false);
 });
+
+// ---- a configured Twilio never silently simulates ----
+function twilioOnVercel() {
+  process.env.DEMO_MODE = "true";
+  process.env.TWILIO_SID = "AC1";
+  process.env.TWILIO_TOKEN = "t";
+  process.env.TWILIO_WHATSAPP_FROM = "+14155238886";
+}
+
+test("SID + TOKEN + WHATSAPP_FROM in DEMO_MODE: a phone that never opted in still gets WhatsApp", async () => {
+  twilioOnVercel();
+  assert.equal(await channelFor(MAYA.phone), "whatsapp");
+  await sendWorkCheck(MAYA.phone, { merchant: "Corner Pharmacy", amount: 33.66 });
+  assert.equal(h.sms.at(-1)?.channel, "whatsapp");
+});
+
+test("unticked toggle (saved sms) while SMS is only simulated: WhatsApp for real instead", async () => {
+  twilioOnVercel();
+  await setChannel(MAYA.phone, "sms");
+  assert.equal(await channelFor(MAYA.phone), "whatsapp");
+});
+
+test("SMS that really sends (DEMO_REAL_SMS + TWILIO_NUMBER) keeps a phone on SMS", async () => {
+  twilioOnVercel();
+  process.env.TWILIO_NUMBER = "+15550000000";
+  process.env.DEMO_REAL_SMS = "1";
+  assert.equal(await channelFor(MAYA.phone), "sms");
+  await setChannel(MAYA.phone, "whatsapp");
+  assert.equal(await channelFor(MAYA.phone), "whatsapp");
+});
+
+test("SMS_MODE=sim keeps SMS on the /phone simulator", async () => {
+  twilioOnVercel();
+  process.env.SMS_MODE = "sim";
+  assert.equal(await channelFor(MAYA.phone), "sms");
+});
+
+test("no WhatsApp sender configured: SMS as before", async () => {
+  process.env.DEMO_MODE = "true";
+  process.env.TWILIO_SID = "AC1";
+  process.env.TWILIO_TOKEN = "t";
+  assert.equal(await channelFor(MAYA.phone), "sms");
+});
