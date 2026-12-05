@@ -3,19 +3,59 @@ import { deps } from "@/lib/payout/deps";
 import { demoIds, isDemo } from "@/lib/payout/demo";
 import { texts, usd } from "./messages";
 
+export type Channel = "sms" | "whatsapp";
 export type WorkCheckTx = { merchant: string; amount: number };
-export type SentSms = { to: string; body: string; sid: string; mocked: boolean };
-export type SmsTransport = (to: string, body: string) => Promise<{ sid: string }>;
+export type SentSms = { to: string; body: string; sid: string; mocked: boolean; channel?: Channel };
+export type SmsTransport = (to: string, body: string, channel: Channel) => Promise<{ sid: string }>;
 
-export const smsIsMocked = () =>
-  !process.env.TWILIO_SID || !process.env.TWILIO_TOKEN || !process.env.TWILIO_NUMBER;
+/** "+1 (555) 123-4567", "5551234567", "whatsapp:+15551234567" -> "+15551234567" */
+export function normPhone(raw: string): string {
+  const d = raw.replace(/^whatsapp:/i, "").replace(/\D/g, "");
+  if (d.length === 10) return `+1${d}`;
+  return `+${d}`;
+}
+
+/** Twilio WhatsApp sandbox: the number to message and the "join <code>" phrase. */
+export function whatsappConfig() {
+  const from = (process.env.TWILIO_WHATSAPP_FROM ?? "").replace(/^whatsapp:/i, "").trim();
+  const digits = from.replace(/\D/g, "");
+  const code = (process.env.TWILIO_SANDBOX_CODE ?? "").replace(/^join\s+/i, "").trim();
+  return {
+    from: digits ? `+${digits}` : "",
+    code,
+    ready: Boolean(digits && code),
+    joinUrl: digits && code ? `https://wa.me/${digits}?text=${encodeURIComponent(`join ${code}`)}` : "",
+  };
+}
+
+const hasCreds = () => Boolean(process.env.TWILIO_SID && process.env.TWILIO_TOKEN);
+/** Can this channel really send? (keys + a sender number for it) */
+export const canSend = (channel: Channel) =>
+  hasCreds() && Boolean(channel === "whatsapp" ? whatsappConfig().from : process.env.TWILIO_NUMBER);
+
+export const smsIsMocked = () => !canSend("sms");
 
 let client: ReturnType<typeof twilio> | null = null;
-const twilioTransport: SmsTransport = async (to, body) => {
+const twilioTransport: SmsTransport = async (to, body, channel) => {
   client ??= twilio(process.env.TWILIO_SID, process.env.TWILIO_TOKEN);
-  const msg = await client.messages.create({ to, from: process.env.TWILIO_NUMBER!, body });
+  const msg =
+    channel === "whatsapp"
+      ? await client.messages.create({ to: `whatsapp:${to}`, from: `whatsapp:${whatsappConfig().from}`, body })
+      : await client.messages.create({ to, from: process.env.TWILIO_NUMBER!, body });
   return { sid: msg.sid };
 };
+
+const on = (v?: string) => /^(1|true|yes|on)$/i.test(v ?? "");
+/**
+ * DEMO_MODE never texts random numbers: SMS stays simulated (DEMO_REAL_SMS=1 for verified numbers).
+ * WhatsApp is only used by phones that opted in and joined the sandbox, so it sends for real when configured.
+ * DEMO_MOCK_TEXTS=1 simulates everything.
+ */
+export function realSend(channel: Channel): boolean {
+  if (on(process.env.DEMO_MOCK_TEXTS) || !canSend(channel)) return false;
+  if (isDemo() && channel === "sms") return on(process.env.DEMO_REAL_SMS);
+  return true;
+}
 
 let override: SmsTransport | null = null;
 
@@ -26,6 +66,28 @@ export function setSmsTransport(t: SmsTransport | null) {
 
 export const formatUsd = usd;
 
+// ---- per-phone channel (collection "channels"): set when a phone opts in to WhatsApp ----
+
+export async function setChannel(phone: string, channel: Channel): Promise<void> {
+  try {
+    const p = normPhone(phone);
+    await (await deps.db())
+      .collection("channels")
+      .updateOne({ phone: p }, { $set: { phone: p, channel, updatedAt: deps.now().toISOString() } }, { upsert: true });
+  } catch (err) {
+    console.error("[notify] could not save channel", err);
+  }
+}
+
+export async function channelFor(phone: string): Promise<Channel> {
+  try {
+    const row = await (await deps.db()).collection("channels").findOne({ phone: normPhone(phone) });
+    return row?.channel === "whatsapp" ? "whatsapp" : "sms";
+  } catch {
+    return "sms";
+  }
+}
+
 /** Outbound text log (collection "messages") so the dashboard can show what was sent. Never throws. */
 async function logMessage(m: SentSms) {
   try {
@@ -35,35 +97,40 @@ async function logMessage(m: SentSms) {
   }
 }
 
-/** Send any SMS (and log it). Logs instead of sending when Twilio keys are missing. Never throws. */
-export async function sendSms(to: string, body: string): Promise<SentSms> {
-  const sent = await deliver(to, body);
+/**
+ * Send a text on the phone's channel (WhatsApp if it opted in, SMS otherwise) and log it.
+ * Real sends need Twilio keys plus a sender for that channel (see realSend); otherwise it logs instead.
+ * Never throws.
+ */
+export async function sendSms(to: string, body: string, channel?: Channel): Promise<SentSms> {
+  const ch = channel ?? (await channelFor(to));
+  const sent = await deliver(to, body, ch);
   await logMessage(sent);
   return sent;
 }
 
-async function deliver(to: string, body: string): Promise<SentSms> {
+async function deliver(to: string, body: string, channel: Channel): Promise<SentSms> {
+  const base = { to, body, channel };
   try {
-    if (override) return { to, body, ...(await override(to, body)), mocked: true };
-    if (isDemo()) {
-      console.log(`[sms:demo] -> ${to}: ${body}`);
-      return { to, body, sid: demoIds.twilioSid(), mocked: true };
-    }
-    if (smsIsMocked()) {
-      console.log(`[sms:mock] -> ${to}: ${body}`);
-      return { to, body, sid: `mock_${Date.now()}`, mocked: true };
+    if (override) return { ...base, ...(await override(to, body, channel)), mocked: true };
+    if (!realSend(channel)) {
+      console.log(`[${channel}:${isDemo() ? "demo" : "mock"}] -> ${to}: ${body}`);
+      return { ...base, sid: isDemo() ? demoIds.twilioSid() : `mock_${Date.now()}`, mocked: true };
     }
     try {
-      return { to, body, ...(await twilioTransport(to, body)), mocked: false };
+      return { ...base, ...(await twilioTransport(to, body, channel)), mocked: false };
     } catch (first) {
-      console.warn(`[sms] send to ${to} failed, retrying once`, first);
+      // 63015/21608 etc: not joined / unverified. Retrying won't help.
+      const code = (first as { code?: number })?.code;
+      if (code && code >= 21000 && code < 64000) throw first;
+      console.warn(`[${channel}] send to ${to} failed, retrying once`, first);
       await new Promise((r) => setTimeout(r, 400));
-      return { to, body, ...(await twilioTransport(to, body)), mocked: false };
+      return { ...base, ...(await twilioTransport(to, body, channel)), mocked: false };
     }
   } catch (err) {
     // a failed text must never undo or block a payout that already happened
-    console.error(`[sms] send to ${to} failed`, err);
-    return { to, body, sid: "failed", mocked: false };
+    console.error(`[${channel}] send to ${to} failed`, err);
+    return { ...base, sid: "failed", mocked: false };
   }
 }
 

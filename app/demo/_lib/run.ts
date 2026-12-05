@@ -236,6 +236,7 @@ export async function runPurchase(p: Purchase, origin: string): Promise<DemoEven
     source: "live",
     rebill: null,
     note: null,
+    phone: p.phone,
   };
   await saveEvent(ev); // the big screen starts its stopwatch now
 

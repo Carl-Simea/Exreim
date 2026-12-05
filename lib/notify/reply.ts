@@ -27,7 +27,7 @@ export function parseAnswer(text: string): "work" | "personal" | null {
 export async function handleReply(
   phone: string,
   text: string,
-  opts: { channel?: "sms" | "web"; transactionId?: string } = {},
+  opts: { channel?: "sms" | "whatsapp" | "web"; transactionId?: string } = {},
 ): Promise<ReplyResult> {
   const c = await deps.collections();
   const employee = await c.employees.findOne({ phone });

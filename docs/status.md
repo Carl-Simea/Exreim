@@ -80,3 +80,12 @@ You.com / Cognee (in-process fallbacks). Mongo is in-memory when `MONGODB_URI` i
 - Weekend policy rule sends every Saturday reimbursement to manager approval. No `MANAGER_PHONE` → approve on the dashboard.
 - Monk rebill only fires automatically when the charge has a client tag (calendar/Cognee); otherwise tag it from `/rebills` or `POST /api/rebill`.
 - Latency panel: the reply path above took ~14.7s because a human (me) was in the loop; system time per stage is in `/api/latency`.
+
+## WhatsApp channel (2026-12-05)
+- New: Twilio WhatsApp sandbox alongside SMS. `/checkout` toggle + one-tap join link/QR, per-phone channel,
+  `/api/whatsapp` webhook (same handler as `/api/sms`), channel badges on `/demo`. Setup + real-phone steps: `docs/whatsapp.md`.
+- Works: full loop over WhatsApp locally (checkout → work check on WhatsApp → Y → paid → stage shows WhatsApp badges);
+  9 new tests, 168 passing.
+- Needs from a human: Vercel env (`TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_WHATSAPP_FROM`, `TWILIO_SANDBOX_CODE`),
+  the sandbox webhook pointed at `/api/whatsapp`, and the real-phone test.
+- Mocked: SMS in DEMO_MODE stays simulated (`DEMO_REAL_SMS=1` for verified numbers). WhatsApp is real once configured.

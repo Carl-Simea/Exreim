@@ -69,7 +69,7 @@ export async function getDb(): Promise<Db> {
 // Policy is owned by lib/policy (see lib/policy/store.ts): one doc, _id "active".
 export type PolicyDoc = Document;
 
-export type SmsLog = { to: string; body: string; sid: string; mocked: boolean; createdAt: string };
+export type SmsLog = { to: string; body: string; sid: string; mocked: boolean; channel?: "sms" | "whatsapp"; createdAt: string };
 
 export async function collections() {
   const db = await getDb();

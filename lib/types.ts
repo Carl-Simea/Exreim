@@ -73,7 +73,7 @@ export type Feedback = {
   transactionId: string;
   employeeId: string;
   answer: "work" | "personal";
-  channel?: "sms" | "web";
+  channel?: "sms" | "whatsapp" | "web";
   createdAt: string;
 };
 

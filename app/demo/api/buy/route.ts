@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { LineItem } from "@/lib/policy/types";
+import { setChannel } from "@/lib/notify/sms";
 import { runPurchase } from "../../_lib/run";
 import { DINNER, SNEAKS } from "../../_lib/scenarios";
 
@@ -14,6 +15,8 @@ const Body = z.object({
   // only the office cart comes from the client; sneak and dinner carts are fixed server-side
   items: z.array(LineItem).max(20).optional(),
   amount: z.number().positive().max(10_000).optional(),
+  /** "get updates on WhatsApp" ticked at checkout: texts to this phone go over WhatsApp */
+  whatsapp: z.boolean().optional(),
 });
 
 /** Any phone number works: the digits are normalized and unknown numbers run as the demo employee. */
@@ -33,9 +36,12 @@ export async function POST(req: Request) {
   const items = fixed ? fixed.items : (b.items ?? []);
   const amount = fixed?.amount ?? b.amount ?? items.reduce((s, i) => s + i.price, 0);
   if (!items.length || amount <= 0) return NextResponse.json({ error: "empty cart" }, { status: 400 });
+  const phone = e164(b.phone);
+  if (b.whatsapp !== undefined) await setChannel(phone, b.whatsapp ? "whatsapp" : "sms");
   const ev = await runPurchase(
-    { scenario: b.scenario, phone: e164(b.phone), merchant: fixed?.merchant ?? "CVS Pharmacy", category: fixed?.category ?? "pharmacy", amount: Math.round(amount * 100) / 100, items },
+    { scenario: b.scenario, phone, merchant: fixed?.merchant ?? "CVS Pharmacy", category: fixed?.category ?? "pharmacy", amount: Math.round(amount * 100) / 100, items },
     origin,
   );
-  return NextResponse.json({ event: ev });
+  const { phone: _phone, ...event } = ev;
+  return NextResponse.json({ event });
 }

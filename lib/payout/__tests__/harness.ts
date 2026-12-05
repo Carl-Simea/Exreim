@@ -34,13 +34,13 @@ export type Harness = ReturnType<typeof setup>;
 
 export function setup(opts: { stripeFails?: number } = {}) {
   const db = new FakeDb();
-  const sms: { to: string; body: string }[] = [];
+  const sms: { to: string; body: string; channel: "sms" | "whatsapp" }[] = [];
   const stripeCalls: { params: Stripe.PaymentIntentCreateParams; idempotencyKey?: string }[] = [];
   let clock = NOW.getTime();
   let failuresLeft = opts.stripeFails ?? 0;
   let receipt: Partial<Receipt> | Error = {};
 
-  for (const k of ["TWILIO_TOKEN", "TWILIO_SID", "TWILIO_NUMBER", "STRIPE_SECRET_KEY", "STRIPE_PAYOUT_DESTINATION", "PAYOUT_RAIL", "USDC_RECIPIENT", "PUBLIC_BASE_URL", "NEXT_PUBLIC_APP_URL", "APPROVE_API_TOKEN", "MONK_EXPORT_URL", "MONK_API_KEY", "MONK_AR_INVOICE_URL", "DEMO_MODE"]) {
+  for (const k of ["TWILIO_TOKEN", "TWILIO_SID", "TWILIO_NUMBER", "STRIPE_SECRET_KEY", "STRIPE_PAYOUT_DESTINATION", "PAYOUT_RAIL", "USDC_RECIPIENT", "PUBLIC_BASE_URL", "NEXT_PUBLIC_APP_URL", "APPROVE_API_TOKEN", "MONK_EXPORT_URL", "MONK_API_KEY", "MONK_AR_INVOICE_URL", "DEMO_MODE", "TWILIO_WHATSAPP_FROM", "TWILIO_SANDBOX_CODE", "DEMO_REAL_SMS", "DEMO_MOCK_TEXTS"]) {
     delete process.env[k];
   }
   process.env.MANAGER_PHONE = MANAGER_PHONE;
@@ -67,8 +67,8 @@ export function setup(opts: { stripeFails?: number } = {}) {
       };
     },
   });
-  setSmsTransport(async (to, body) => {
-    sms.push({ to, body });
+  setSmsTransport(async (to, body, channel) => {
+    sms.push({ to, body, channel });
     return { sid: `SM${sms.length}` };
   });
   setStripeClient({
@@ -127,8 +127,8 @@ export function setup(opts: { stripeFails?: number } = {}) {
 }
 
 /** Build a Twilio webhook request like the real one (form-encoded). */
-export function twilioRequest(params: Record<string, string>, headers: Record<string, string> = {}) {
-  return new Request("http://localhost:3000/api/sms", {
+export function twilioRequest(params: Record<string, string>, headers: Record<string, string> = {}, path = "/api/sms") {
+  return new Request(`http://localhost:3000${path}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
     body: new URLSearchParams(params).toString(),

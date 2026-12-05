@@ -89,17 +89,27 @@ function formatPhone(raw: string) {
 }
 const digits = (p: string) => p.replace(/\D/g, "");
 
+export type WhatsApp = { joinUrl: string; number: string; code: string; qr: { d: string; size: number } };
+type Channel = "sms" | "whatsapp";
+
 type Status = { kind: "idle" } | { kind: "paying" } | { kind: "done"; order: string; total: number; res: ChargeResponse; ms: number; eventId: string | null } | { kind: "error"; message: string };
 
-export default function Checkout() {
+export default function Checkout({ whatsapp = null }: { whatsapp?: WhatsApp | null }) {
   const [phone, setPhone] = useState("");
+  const [useWa, setUseWa] = useState(false);
   const [touched, setTouched] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
   useEffect(() => {
     const saved = localStorage.getItem("checkout_phone");
     if (saved) setPhone(formatPhone(saved));
+    if (localStorage.getItem("checkout_whatsapp") === "1") setUseWa(true);
   }, []);
+  const channel: Channel = whatsapp && useWa ? "whatsapp" : "sms";
+  function toggleWa(on: boolean) {
+    setUseWa(on);
+    localStorage.setItem("checkout_whatsapp", on ? "1" : "0");
+  }
 
   const { subtotal, tax, total } = useMemo(() => {
     const subtotal = round(ITEMS.reduce((s, i) => s + i.price, 0));
@@ -127,6 +137,7 @@ export default function Checkout() {
         body: JSON.stringify({
           scenario,
           phone: digits(phone),
+          ...(whatsapp ? { whatsapp: channel === "whatsapp" } : {}),
           amount: total,
           items: ITEMS.map((i) => ({ name: `${i.name} (${i.detail})`, quantity: 1, price: i.price })),
         }),
@@ -147,7 +158,7 @@ export default function Checkout() {
     }
   }
 
-  if (status.kind === "done") return <Success order={status.order} total={status.total} phone={phone} res={status.res} ms={status.ms} eventId={status.eventId} />;
+  if (status.kind === "done") return <Success order={status.order} total={status.total} phone={phone} channel={channel} res={status.res} ms={status.ms} eventId={status.eventId} />;
 
   return (
     <div className="min-h-[100dvh] bg-[#f4f4f5] text-zinc-900 antialiased" style={{ fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" }}>
@@ -202,6 +213,7 @@ export default function Checkout() {
             />
           </div>
           {showPhoneError && <p className="mt-1.5 text-[13px] text-red-600">That looks short. Any number works, just finish typing it.</p>}
+          {whatsapp && <WhatsAppOptIn wa={whatsapp} on={useWa} onChange={toggleWa} />}
         </section>
 
         <section className="mt-3 rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
@@ -326,7 +338,57 @@ function describe(res: ChargeResponse, total: number): Outcome {
   return { tone: "wait", title: "Checking it against policy", body: "Check your texts. Your reimbursement is being reviewed right now." };
 }
 
-function Success({ order, total, phone, res: initial, ms, eventId }: { order: string; total: number; phone: string; res: ChargeResponse; ms: number; eventId: string | null }) {
+function WhatsAppOptIn({ wa, on, onChange }: { wa: WhatsApp; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="mt-3 rounded-xl border border-zinc-200 p-3">
+      <label className="flex cursor-pointer items-center gap-3">
+        <input data-testid="wa-toggle" type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 accent-[#25D366]" />
+        <span className="flex-1">
+          <span className="block text-[15px] font-medium">Get updates on WhatsApp</span>
+          <span className="block text-[13px] text-zinc-500">Instead of SMS. Works on any number.</span>
+        </span>
+        <WaIcon />
+      </label>
+      {on && (
+        <div data-testid="wa-join" className="mt-3 border-t border-zinc-100 pt-3">
+          <p className="text-[13px] leading-snug text-zinc-600">
+            <b>Step 1:</b> join our WhatsApp sandbox (one tap, then hit send). <b>Step 2:</b> come back and pay.
+          </p>
+          <a
+            data-testid="wa-join-link"
+            href={wa.joinUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 flex h-12 items-center justify-center gap-2 rounded-full bg-[#25D366] text-[16px] font-semibold text-white active:scale-[0.99]"
+          >
+            <WaIcon white /> Join on WhatsApp
+          </a>
+          <div className="mt-3 flex items-center gap-3">
+            <svg viewBox={`0 0 ${wa.qr.size} ${wa.qr.size}`} className="h-24 w-24 shrink-0 rounded-lg border border-zinc-200" shapeRendering="crispEdges" role="img" aria-label="QR code to join on WhatsApp">
+              <rect width={wa.qr.size} height={wa.qr.size} fill="#fff" />
+              <path d={wa.qr.d} fill="#09090b" />
+            </svg>
+            <p className="text-[12px] leading-snug text-zinc-500">
+              On a laptop? Scan this with your phone. Or message <span className="whitespace-nowrap font-medium text-zinc-700">{wa.number}</span> on WhatsApp with{" "}
+              <span className="whitespace-nowrap rounded bg-zinc-100 px-1 font-mono text-zinc-700">join {wa.code}</span>
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WaIcon({ white = false }: { white?: boolean }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden fill={white ? "#fff" : "#25D366"}>
+      <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.8-1.2.2-.6.2-1.1.1-1.2l-.4-.2Z" />
+    </svg>
+  );
+}
+
+function Success({ order, total, phone, channel = "sms", res: initial, ms, eventId }: { order: string; total: number; phone: string; channel?: Channel; res: ChargeResponse; ms: number; eventId: string | null }) {
+  const wa = channel === "whatsapp";
   const [res, setRes] = useState(initial);
   const [replying, setReplying] = useState<"Y" | "N" | null>(null);
   const o = describe(res, total);
@@ -367,7 +429,7 @@ function Success({ order, total, phone, res: initial, ms, eventId }: { order: st
         <p className="mt-0.5 text-[14px] text-zinc-500">
           Order #{order} · {usd(total)}
           <br />
-          Receipt texted to <span className="whitespace-nowrap">{phone}</span>
+          {wa ? "Updates on WhatsApp to " : "Receipt texted to "}<span className="whitespace-nowrap">{phone}</span>
         </p>
 
         <section className="mt-7 w-full animate-[rise_.5s_.15s_ease-out_both] overflow-hidden rounded-3xl bg-zinc-950 text-left text-white shadow-xl">
@@ -406,7 +468,8 @@ function Success({ order, total, phone, res: initial, ms, eventId }: { order: st
 
         {waitingOnYou && (
           <div data-testid="text-reply" className="mt-4 w-full rounded-2xl bg-white p-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
-            <p className="text-[12px] font-medium uppercase tracking-[0.12em] text-zinc-400">Text message</p>
+            <p className="text-[12px] font-medium uppercase tracking-[0.12em] text-zinc-400">{wa ? "WhatsApp" : "Text message"}</p>
+            {wa && <p className="mt-1 text-[13px] text-zinc-500">Reply Y or N in WhatsApp, or tap below.</p>}
             <p className="mt-2 inline-block max-w-[90%] rounded-2xl rounded-bl-sm bg-zinc-100 px-3 py-2 text-[15px] leading-snug text-zinc-800">
               You spent {usd(total)} here. Work expense? Reply Y or N
             </p>
@@ -422,9 +485,11 @@ function Success({ order, total, phone, res: initial, ms, eventId }: { order: st
         )}
         <div className="mt-4 flex w-full items-center gap-3 rounded-2xl bg-white p-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
           <span className="text-2xl" aria-hidden>
-            💬
+            {wa ? <WaIcon /> : "💬"}
           </span>
-          <p className="text-[14px] leading-snug text-zinc-700">We texted <span className="whitespace-nowrap">{phone}</span> with the details. Reply to that text if anything looks wrong.</p>
+          <p className="text-[14px] leading-snug text-zinc-700">
+            We {wa ? "messaged" : "texted"} <span className="whitespace-nowrap">{phone}</span> {wa ? "on WhatsApp " : ""}with the details. Reply to that {wa ? "message" : "text"} if anything looks wrong.
+          </p>
         </div>
         <button onClick={() => window.location.reload()} className="mt-6 text-[14px] font-medium text-[#cc0000]">
           Start a new order
