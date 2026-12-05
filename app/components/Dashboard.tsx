@@ -10,6 +10,7 @@ import { Card, Ticker } from "./ui";
 import { Approvals, EmployeeView, LiveFeed } from "./views";
 import MoneyFlowPanel from "./MoneyFlowPanel";
 import ClientGraphPanel from "./ClientGraphPanel";
+import LatencyPanel from "./LatencyPanel";
 
 export type Tab = "feed" | "approvals" | "employee";
 
@@ -277,6 +278,7 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
         >
           {tab === "feed" && (
             <div className="space-y-4">
+              {data.latency && <LatencyPanel initial={data.latency} pollMs={0} />}
               {data.moneyFlow && <MoneyFlowPanel initial={data.moneyFlow} pollMs={0} />}
               <LiveFeed feed={data.feed} />
               <ClientGraphPanel />

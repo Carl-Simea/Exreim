@@ -13,7 +13,7 @@ import { getDb } from "@/lib/db";
 
 export const MONGODB_LIVE_BADGE = { sponsor: "MongoDB", label: "Live via Atlas change streams" } as const;
 
-export const WATCHED = ["transactions", "decisions", "payouts", "messages", "rebills"] as const;
+export const WATCHED = ["transactions", "decisions", "payouts", "messages", "rebills", "timings"] as const;
 export const EVENTS_COLLECTION = "charge_events";
 
 export type LiveEvent = {

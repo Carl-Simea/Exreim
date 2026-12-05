@@ -391,6 +391,7 @@ export const SEEDED_COLLECTIONS = [
   "receipt_requests",
   "monk_exports",
   "rate_limits",
+  "timings",
 ] as const;
 
 /** Wipe every app collection and write fresh demo data. */

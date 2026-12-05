@@ -72,7 +72,13 @@ function Run({ r, budget }: { r: TimingSummary; budget: number }) {
 export default function LatencyPanel({ initial, pollMs = 3000 }: { initial?: LatencyReport | null; pollMs?: number }) {
   const [data, setData] = useState<LatencyReport | null>(initial ?? null);
 
+  // server re-renders (change stream) hand us fresh numbers
   useEffect(() => {
+    if (initial) setData(initial);
+  }, [initial]);
+
+  useEffect(() => {
+    if (pollMs <= 0) return;
     let alive = true;
     const load = async () => {
       try {

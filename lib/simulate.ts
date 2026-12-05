@@ -41,7 +41,7 @@ const SCRIPT: Row[] = [
   ["jordan", 11, 20, "Uber", "rideshare", 14.85, BOS_STATION, true],
   ["maya", 11, 45, "Staples", "office_supplies", 64.18, OFFICE, true],
   ["priya", 12, 20, "Sweetgreen", "restaurant", 15.9, OFFICE],
-  ["priya", 23, 10, "Lyft", "rideshare", 38.25, OFFICE, true],
+  ["priya", 21, 58, "Lyft", "rideshare", 38.25, OFFICE],
   ["jordan", 12, 35, "Legal Sea Foods", "restaurant", 58.4, BOS_CLIENT, true],
   ["maya", 13, 5, "CVS Pharmacy", "pharmacy", 21.37, OFFICE],
   ["jordan", 15, 50, "Uber", "rideshare", 18.2, BOS_CLIENT, true],
@@ -106,7 +106,6 @@ export function buildSimulation(now = new Date()): Simulation {
       kind: "meeting",
       start: at(12, 0),
       end: at(13, 0),
-      location: { ...OFFICE, label: "Sweetgreen" },
     },
     {
       id: `sim_${ymd}_team`,

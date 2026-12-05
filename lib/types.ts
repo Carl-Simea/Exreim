@@ -46,7 +46,8 @@ export type CalendarEvent = {
   kind: "client_dinner" | "travel" | "meeting" | "offsite";
   start: string; // ISO
   end: string; // ISO
-  location: { lat: number; lng: number; label: string };
+  /** optional: plenty of real invites have no room/address */
+  location?: { lat: number; lng: number; label: string };
 };
 
 // Written by the scoring agent, read by the dashboard.

@@ -153,10 +153,11 @@ async function main() {
     const nextWaiting = () => rr.findOne({ status: "waiting" }, { sort: { createdAt: -1 } });
     let guard = 0;
     for (let w = await nextWaiting(); w; w = await nextWaiting()) {
-      assert.ok(++guard <= fired.length, "receipt loop did not converge");
+      assert.ok(++guard <= fired.length, `receipt loop did not converge: ${JSON.stringify(w)}`);
       const t = fired.find((f) => f.id === w!.transactionId);
       assert.ok(t, "receipt request for unknown charge");
       setDeps({
+        fetchMedia: async () => ({ data: Buffer.from("fake-jpeg"), mimeType: "image/jpeg" }),
         parseReceipt: async () => ({
           ok: true,
           source: "mock",

@@ -2,6 +2,7 @@
 import { collections, type SmsLog } from "./db";
 import { startOfTodayNY } from "./time";
 import { moneyFlow, type MoneyFlow } from "./payout/rebill";
+import { latencyReport, type LatencyReport } from "./payout/timing";
 import type { Decision, Employee, Tier, Transaction, TransactionStatus } from "./types";
 
 export type FeedItem = {
@@ -51,6 +52,7 @@ export type DashboardData = {
   employees: EmployeeSummary[];
   employee: EmployeeDetail | null;
   moneyFlow: MoneyFlow | null;
+  latency: LatencyReport | null;
   generatedAt: string;
 };
 
@@ -144,6 +146,7 @@ export async function getDashboardData(opts: { employeeId?: string; feedLimit?: 
     employee: opts.employeeId ? await getEmployeeDetail(opts.employeeId, summaries, since) : null,
     // agent C's money out vs rebilled-to-clients summary (Monk); never let it break the page
     moneyFlow: await moneyFlow({ sinceDays: 30, limit: 6 }).catch(() => null),
+    latency: await latencyReport(8).catch(() => null),
     generatedAt: new Date().toISOString(),
   };
 }

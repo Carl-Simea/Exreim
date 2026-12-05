@@ -283,8 +283,9 @@ test("charge: personal tier is ignored", async () => {
 
 test("charge: unsure tier texts the work check", async () => {
   await h.db.collection("calendar").insertOne({
+    // no location: a calendar match alone isn't enough to auto-pay (B's v3 weights put a located meeting over the work line)
     id: "ev1", employeeId: MAYA.id, title: "Team sync", kind: "meeting",
-    start: at(13), end: at(15), location: { lat: 40.7128, lng: -74.006, label: "office" },
+    start: at(13), end: at(15),
   });
   const body = await (await charge(jsonRequest("/api/charge", {
     phone: MAYA.phone, merchant: "Pret", category: "coffee", amount: 9.5, timestamp: at(14),
