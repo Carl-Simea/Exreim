@@ -112,7 +112,7 @@ export async function getDashboardData(opts: { employeeId?: string; feedLimit?: 
     .filter((x) => Number.isFinite(x) && x >= 0);
   const todaysTxIds = todays.map((d) => d.transactionId);
   const heldToday = todaysTxIds.length
-    ? await c.payouts.countDocuments({ transactionId: { $in: todaysTxIds }, approvedBy: { $exists: true } }) +
+    ? await c.payouts.countDocuments({ transactionId: { $in: todaysTxIds }, decidedBy: { $exists: true } }) +
       (await c.transactions.countDocuments({ id: { $in: todaysTxIds }, status: "needs_approval" }))
     : 0;
   const asked = todays.filter((d) => d.tier === "unsure").length;

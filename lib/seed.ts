@@ -19,7 +19,7 @@ import type {
   Transaction,
 } from "./types";
 import { scoreTransaction } from "./scoring";
-import { toScoringContext } from "./context";
+import { buildContext } from "./context";
 import { checkPolicy } from "./policy/check";
 import { DEFAULT_RULES } from "./policy/defaults";
 import { NY, CHI, zoned, todayNY } from "./time";
@@ -315,10 +315,12 @@ export function buildSeedData(now = new Date()): SeedData {
   for (const emp of EMPLOYEES) {
     const events = calendar.filter((e) => e.employeeId === emp.id);
     const rcpts = receipts.filter((r) => r.employeeId === emp.id);
-    const learned: { merchant: string; answer: string }[] = [];
+    const charges = transactions.filter((t) => t.employeeId === emp.id);
+    const answered: Feedback[] = [];
 
-    for (const tx of transactions.filter((t) => t.employeeId === emp.id)) {
-      const ctx = toScoringContext(emp, events, learned, rcpts);
+    for (const tx of charges) {
+      // same builder the live app and agent B's eval use; asOf = only what was known then
+      const ctx = buildContext({ employee: emp, events, charges, receipts: rcpts, feedback: answered }, tx.timestamp);
       const s = scoreTransaction(tx, ctx);
       const t0 = new Date(tx.timestamp).getTime();
       const createdAt = t0 + int(1, 4) * 1000;
@@ -340,8 +342,9 @@ export function buildSeedData(now = new Date()): SeedData {
       } else if (s.tier === "unsure") {
         const answer = truth.get(tx)!;
         const answeredAt = createdAt + int(2, 55) * 60_000;
-        feedback.push({ transactionId: tx.id, employeeId: emp.id, answer, channel: "sms", createdAt: iso(answeredAt) });
-        learned.push({ merchant: tx.merchant, answer });
+        const fb: Feedback = { transactionId: tx.id, employeeId: emp.id, answer, channel: "sms", createdAt: iso(answeredAt) };
+        feedback.push(fb);
+        answered.push(fb);
         if (answer === "work") payAt = answeredAt + int(2, 6) * 1000;
       }
 
@@ -385,6 +388,9 @@ export const SEEDED_COLLECTIONS = [
   "feedback",
   "payouts",
   "messages",
+  "receipt_requests",
+  "monk_exports",
+  "rate_limits",
 ] as const;
 
 /** Wipe every app collection and write fresh demo data. */

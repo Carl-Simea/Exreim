@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { checkPolicy } from "@/lib/policy/check";
+import { evaluate as checkPolicy } from "@/lib/policy/engine";
 import type { LineItem, PolicyRules, Transaction } from "@/lib/policy/types";
 import type { StoredPolicy } from "@/lib/policy/store";
 import { recompilePolicy } from "./actions";

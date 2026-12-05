@@ -1,50 +1,25 @@
-// Builds the scoring context (lib/scoring) for one employee from our collections.
+// Scoring context for one employee. Delegates to agent B's buildContext (lib/scoring/context.ts),
+// the same builder its eval was tuned on, so the live app scores exactly like the reported accuracy.
 import type { Collections } from "./db";
-import type { CalendarEvent, EmailReceipt, Employee } from "./types";
+import type { Employee } from "./types";
 import type { ScoringContext } from "./scoring";
+import { buildContext, EmployeeDoc, EventDoc, FeedbackDoc, parseAll, ReceiptDoc, type Docs } from "./scoring/context";
 
-/** Pure version: used by the seed to score history in memory. */
-export function toScoringContext(
-  employee: Employee,
-  events: CalendarEvent[],
-  feedback: { merchant: string; answer: string }[],
-  receipts: EmailReceipt[],
-): ScoringContext {
-  return {
-    // travel blocks count as calendar too: a charge in Chicago during "Chicago: onsite" is on-calendar
-    calendarEvents: events.map((e) => ({ title: e.title, start: e.start, end: e.end, lat: e.location?.lat, lng: e.location?.lng })),
-    trips: events
-      .filter((e) => e.kind === "travel")
-      .map((e) => ({ start: e.start, end: e.end, city: e.location?.label, lat: e.location?.lat, lng: e.location?.lng })),
-    office: {
-      lat: employee.office.lat,
-      lng: employee.office.lng,
-      workHours: employee.workHours,
-      timeZone: employee.timezone,
-    },
-    feedback,
-    receipts: receipts.map((r) => ({ merchant: r.merchant, amount: r.amount, timestamp: r.timestamp })),
-  };
-}
+export { buildContext, type Docs };
 
 export async function buildScoringContext(c: Collections, employee: Employee): Promise<ScoringContext> {
-  const [events, feedback, receipts] = await Promise.all([
-    c.calendar.find({ employeeId: employee.id }).toArray(),
-    c.feedback.find({ employeeId: employee.id }).sort({ createdAt: -1 }).limit(200).toArray(),
-    c.receipts.find({ employeeId: employee.id }).toArray(),
+  const id = employee.id;
+  const [events, charges, receipts, feedback] = await Promise.all([
+    c.calendar.find({ employeeId: id }, { projection: { _id: 0 } }).limit(500).toArray(),
+    c.transactions.find({ employeeId: id }, { projection: { _id: 0 } }).sort({ timestamp: -1 }).limit(300).toArray(),
+    c.receipts.find({ employeeId: id }, { projection: { _id: 0 } }).sort({ timestamp: -1 }).limit(300).toArray(),
+    c.feedback.find({ employeeId: id }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(300).toArray(),
   ]);
-
-  // feedback rows only carry transactionId; scoring wants the merchant
-  const txIds = feedback.map((f) => f.transactionId);
-  const txs = txIds.length ? await c.transactions.find({ id: { $in: txIds } }).toArray() : [];
-  const merchantById = new Map(txs.map((t) => [t.id, t.merchant]));
-
-  return toScoringContext(
-    employee,
-    events,
-    feedback
-      .filter((f) => merchantById.has(f.transactionId))
-      .map((f) => ({ merchant: merchantById.get(f.transactionId)!, answer: f.answer })),
-    receipts,
-  );
+  return buildContext({
+    employee: EmployeeDoc.parse(employee),
+    events: parseAll(EventDoc, events),
+    charges,
+    receipts: parseAll(ReceiptDoc, receipts),
+    feedback: parseAll(FeedbackDoc, feedback),
+  });
 }
