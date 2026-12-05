@@ -8,6 +8,7 @@ import { CHARGE_LIMIT, rateLimit } from "@/lib/notify/ratelimit";
 import { deps } from "@/lib/payout/deps";
 import { saveKnownItems, startReimbursement } from "@/lib/payout/reimburse";
 import { isDemo } from "@/lib/payout/demo";
+import { isSimSms } from "@/lib/notify/sim";
 import { findOrCreateDemoEmployee } from "@/lib/demo-employee";
 import { mark } from "@/lib/payout/timing";
 import { buildScoringContext } from "@/lib/context";
@@ -102,15 +103,18 @@ export async function POST(req: Request) {
     ];
   }
   const score = scoreTransaction(tx, ctx);
-  // demo checkout in DEMO_MODE: always ask, so the live demo shows the text -> Y -> paid loop every time
+  // demo checkout in DEMO_MODE, or the /phone demo buttons in SMS_MODE=sim: force the tier so the live
+  // demo shows the text -> Y -> paid loop every time. Real charges (no `demo` flag) are never forced.
   const want = body.demo === "work" ? "work" : body.demo ? "unsure" : null;
-  if (isDemo() && want && score.tier !== want) {
+  if ((isDemo() || isSimSms()) && want && score.tier !== want) {
     score.tier = want;
     score.score = want === "work" ? DEMO_WORK_SCORE : DEMO_UNSURE_SCORE;
     score.reason =
       want === "work"
         ? `$${tx.amount.toFixed(2)} at ${tx.merchant}: bought for work, near the office, during work hours.`
-        : `$${tx.amount.toFixed(2)} at ${tx.merchant}: office supplies, but not every item is clearly for work. Was this a work expense?`;
+        : isDemo()
+          ? `$${tx.amount.toFixed(2)} at ${tx.merchant}: office supplies, but not every item is clearly for work. Was this a work expense?`
+          : `$${tx.amount.toFixed(2)} at ${tx.merchant}: ${score.signals.join("; ") || "not clearly work or personal"}. Was this a work expense?`;
   }
   // gemini rewrites the reason for "unsure" charges. Capped so a slow model can't eat the
   // "paid back in under 5s" budget; skipped in demo mode. The template reason is the fallback.
