@@ -146,8 +146,10 @@ If `APPROVE_API_TOKEN` is set, send `Authorization: Bearer <token>`.
 | `monk_invoices` | Monk AR rebill invoices (mock mode) |
 | `rebills` | our record of every rebill (live or mock): payout → client invoice, unique per payout |
 | `rate_limits` | per-phone hits, TTL 1h |
+| `timings` | per-transaction stage timestamps (`marks.<stage>`), read by `/api/latency` |
+| `line_items` | checkout carts sent with a charge; used as the receipt |
 
-Also updates `transactions.status`, `decisions.paidAt/amountPaid` (dashboard counter) and `feedback`.
+Also writes every text to `messages` (dashboard phone view), and updates `transactions.status`, `decisions.paidAt/amountPaid` (dashboard counter) and `feedback`.
 
 ## Env
 
