@@ -97,7 +97,12 @@ export async function POST(req: Request) {
   await Promise.all([c.transactions.updateOne({ id: tx.id }, { $set: { status: score.tier } }), mark(tx.id, "scored")]);
   tx.status = score.tier;
   // time-series point for the activity chart; runs after the response so it never slows a charge
-  after(() => recordChargeEvent({ kind: "scored", employeeId: tx.employeeId, tier: score.tier, category: tx.category }, tx.amount, tx.timestamp));
+  const record = () => recordChargeEvent({ kind: "scored", employeeId: tx.employeeId, tier: score.tier, category: tx.category }, tx.amount, tx.timestamp);
+  try {
+    after(record);
+  } catch {
+    void record(); // called outside a Next request (tests, e2e): fire and forget
+  }
 
   let action: Record<string, unknown>;
   if (score.tier === "work") {
