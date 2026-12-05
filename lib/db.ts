@@ -1,0 +1,49 @@
+import { MongoClient, type Db, type Document } from "mongodb";
+import type {
+  CalendarEvent,
+  Company,
+  Decision,
+  Employee,
+  Feedback,
+  Transaction,
+} from "./types";
+
+const DEFAULT_DB = "reimburse";
+
+// Reuse one client across hot reloads in dev and across invocations in prod.
+const globalForMongo = globalThis as unknown as { _mongoClient?: Promise<MongoClient> };
+
+export function getClient(): Promise<MongoClient> {
+  const uri = process.env.MONGODB_URI;
+  if (!uri) throw new Error("MONGODB_URI is not set (see .env.example)");
+  if (!globalForMongo._mongoClient) {
+    globalForMongo._mongoClient = new MongoClient(uri).connect();
+  }
+  return globalForMongo._mongoClient;
+}
+
+export async function getDb(): Promise<Db> {
+  const client = await getClient();
+  // Uses the db name in the URI path if present, else "reimburse".
+  const fromUri = client.options.dbName;
+  return client.db(fromUri && fromUri !== "test" ? fromUri : DEFAULT_DB);
+}
+
+// Policy is owned by lib/policy; kept loose here so that module can shape it.
+export type PolicyDoc = Document & { companyId: string };
+
+export async function collections() {
+  const db = await getDb();
+  return {
+    employees: db.collection<Employee>("employees"),
+    transactions: db.collection<Transaction>("transactions"),
+    policy: db.collection<PolicyDoc>("policy"),
+    decisions: db.collection<Decision>("decisions"),
+    feedback: db.collection<Feedback>("feedback"),
+    // extras used by seed + scoring
+    companies: db.collection<Company>("companies"),
+    calendar: db.collection<CalendarEvent>("calendar"),
+  };
+}
+
+export type Collections = Awaited<ReturnType<typeof collections>>;
