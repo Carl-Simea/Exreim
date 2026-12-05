@@ -9,6 +9,7 @@
     "lint": "eslint",
     "seed": "tsx scripts/seed.ts",
     "e2e": "tsx scripts/e2e.ts",
+    "dataset": "tsx scripts/dataset/index.ts",
     "test": "tsx --test lib/**/__tests__/*.test.ts"
   },
   "dependencies": {
