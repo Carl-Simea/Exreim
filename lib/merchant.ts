@@ -122,8 +122,16 @@ async function youSearch(query: string, apiKey: string): Promise<any> {
   throw lastErr ?? new Error("You.com search failed");
 }
 
-async function youLookup(raw: string, apiKey: string): Promise<MerchantInfo | null> {
-  const json = await youSearch(`${normalizeMerchant(raw)} business`, apiKey);
+// "Home - Blue Ribbon Brasserie - SoHo" -> "Blue Ribbon Brasserie"
+const GENERIC_TITLE_PARTS = /^(home|homepage|welcome|official site|menu)$/i;
+function nameFromTitle(title: string): string {
+  const parts = title.split(/\s[|\-–:]\s|\|/).map((p) => p.trim()).filter(Boolean);
+  return parts.find((p) => !GENERIC_TITLE_PARTS.test(p)) ?? "";
+}
+
+async function youLookup(raw: string, apiKey: string, city?: string): Promise<MerchantInfo | null> {
+  // The city keeps results local ("BLUE RIBBON New York" -> the restaurants, not a gauge company).
+  const json = await youSearch([normalizeMerchant(raw), city].filter(Boolean).join(" "), apiKey);
   // Handle both the v1 shape ({results:{web:[]}}) and the legacy shape ({hits:[]})
   const hits: any[] = json?.results?.web ?? json?.hits ?? [];
   if (!hits.length) return null;
@@ -131,18 +139,19 @@ async function youLookup(raw: string, apiKey: string): Promise<MerchantInfo | nu
     .map((h) => [h.title, h.description, ...(h.snippets ?? [])].filter(Boolean).join(" "))
     .join(" ");
   const category = classifyText(text);
-  const name = String(hits[0].title ?? normalizeMerchant(raw)).split(/[|\-–:]/)[0].trim();
+  const name = nameFromTitle(String(hits[0].title ?? ""));
   return { name: name || titleCase(normalizeMerchant(raw)), category, source: "youcom" };
 }
 
-export async function lookupMerchant(raw: string): Promise<MerchantInfo> {
+/** `city` (where the charge happened) is only used to make the You.com search local. */
+export async function lookupMerchant(raw: string, city?: string): Promise<MerchantInfo> {
   const known = keywordLookup(raw);
   if (known) return known;
 
   const key = process.env.YDC_API_KEY || process.env.YOU_API_KEY; // YOU_API_KEY = old name
   if (key) {
     try {
-      const found = await youLookup(raw, key);
+      const found = await youLookup(raw, key, city);
       if (found) return found;
     } catch (err) {
       console.warn(`[merchant] You.com lookup failed for "${raw}":`, (err as Error).message);

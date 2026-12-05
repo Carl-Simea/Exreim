@@ -16,7 +16,7 @@ export async function explainUnsure(charge: Charge, merchant: MerchantInfo, s: S
   const key = process.env.GEMINI_API_KEY;
   if (!key) return fallback(merchant, s);
 
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   const prompt = [
     "You help an expense assistant text an employee about a card charge it is unsure about.",
     "Write ONE short, friendly sentence (max 30 words) explaining why the charge might or might not be a work expense.",

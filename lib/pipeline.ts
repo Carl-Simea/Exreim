@@ -3,6 +3,7 @@ import { calendarEvents, charges, company, employees, trips } from "../data/seed
 import { explainUnsure } from "./explain";
 import { lookupMerchant } from "./merchant";
 import { scoreCharge, type ScoreContext } from "./score";
+import { distanceKm } from "./time";
 import type { Charge, ScoreResult } from "./types";
 
 export function contextFor(employeeId: string): ScoreContext {
@@ -16,9 +17,19 @@ export function contextFor(employeeId: string): ScoreContext {
 
 export const employeeExists = (id: string) => employees.some((e) => e.id === id);
 
+/** Best guess at the charge's city: a work-trip city it's near, else the office city if nearby. */
+function cityFor(charge: Charge, ctx: ScoreContext): string | undefined {
+  const trip = ctx.trips.find((t) => distanceKm(charge.lat, charge.lng, t.lat, t.lng) <= 50);
+  if (trip) return trip.city;
+  const { office } = ctx.company;
+  if (distanceKm(charge.lat, charge.lng, office.lat, office.lng) <= 50) return office.city;
+  return undefined;
+}
+
 export async function scoreAndExplain(charge: Charge, opts: { explain?: boolean } = {}): Promise<ScoreResult> {
-  const merchant = await lookupMerchant(charge.merchantRaw);
-  const s = scoreCharge(charge, merchant, contextFor(charge.employeeId));
+  const ctx = contextFor(charge.employeeId);
+  const merchant = await lookupMerchant(charge.merchantRaw, cityFor(charge, ctx));
+  const s = scoreCharge(charge, merchant, ctx);
   const explanation =
     s.bucket === "unsure" && opts.explain !== false ? await explainUnsure(charge, merchant, s) : undefined;
 
