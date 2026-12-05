@@ -66,6 +66,8 @@ const TABLE: [RegExp, string, string][] = [
   [/\bSPIRIT AIR/, "Spirit Airlines", "airline"],
   [/\bAIR CANADA/, "Air Canada", "airline"],
   // hotels
+  // before the hotel rows: "DIG INN" is a salad chain, not an inn
+  [/\bDIG INN\b|\bDIG\b \d/, "Dig", "fast food"],
   [/\bMARRIOTT|\bCOURTYARD\b|\bRESIDENCE INN/, "Marriott", "hotel"],
   [/\bHILTON|\bHAMPTON INN|\bDOUBLETREE|\bEMBASSY SUITES/, "Hilton", "hotel"],
   [/\bHYATT/, "Hyatt", "hotel"],
@@ -111,7 +113,6 @@ const TABLE: [RegExp, string, string][] = [
   [/\bMCDONALD/, "McDonald's", "fast food"],
   [/\bCHIPOTLE/, "Chipotle", "fast food"],
   [/\bSWEETGREEN/, "Sweetgreen", "fast food"],
-  [/\bDIG INN\b|\bDIG\b \d/, "Dig", "fast food"],
   [/\bSUBWAY\b/, "Subway", "fast food"],
   [/\bCHICK-?FIL-?A/, "Chick-fil-A", "fast food"],
   [/\bSHAKE SHACK/, "Shake Shack", "fast food"],

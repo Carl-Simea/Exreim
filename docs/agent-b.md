@@ -58,15 +58,42 @@ All three new signals are "not applicable" without data, so a missing field neve
 on the one Amazon receipt whose note already said "shipped to office". No labels changed. Those additions came after
 seeing the misses, so the in-sample numbers flatter it a bit. The CV row is the one to quote.
 
-### Not yet run: the 5,000-charge Atlas dataset
-This box has no `MONGODB_URI`, and agent A hasn't pushed `scripts/dataset/` yet. The runner is ready:
+### Agent A's generated dataset (~4.9k charges)
+There's still no `MONGODB_URI` here, so I ran the same runner on agent A's generator export
+(`npm run dataset -- --dry --json ds.json`, then `npx tsx scripts/eval/mongo.ts --file ds.json`). It's the same docs that go into Atlas.
+The generator copies the label into `status`, which would hand the answers for earlier charges to the repeat-purchase
+signal, so the runner resets statuses to `pending` (`--keep-status` shows the leaky number).
 
-```
-MONGODB_URI=... npx tsx scripts/eval/mongo.ts --json eval-atlas.json
-```
+| run | charges | work precision | unsure | auto-accuracy | work recall | p50 / p95 |
+|---|---|---|---|---|---|---|
+| first run, before fixes (default seed) | 4,859 | 91.1% | 4.1% | 92.8% | 71.8% | 2.1 / 3.8 ms |
+| after fixes (default seed, **seen while fixing**) | 4,859 | 96.4% (729/756) | 7.7% | 94.6% | 64.3% | 2.1 / 3.6 ms |
+| **after fixes, fresh seed 777 (never looked at)** | 4,830 | **95.4%** (748/784) | **6.7%** | 95.3% | 67.3% | 2.0 / 3.5 ms |
 
-It reads ground truth from `transactions.label | truth | groundTruth`. It reports precision, unsure rate, accuracy and
-latency p50/p95, and replays each charge as of its own timestamp.
+What the first run found, all fixed and none specific to the generator:
+- Online buys (Netflix, Figma, Amazon) got trip and calendar credit from the card's billing location. Those signals are now left out.
+- DoorDash at home matched a "Dinner w/ client" event. Delivery can't be the dinner you were out at.
+- A salad lunch matched a "Coffee w/ X" meeting. The event's meal type has to fit the merchant.
+- "DIG INN" was read as a hotel.
+- **Receipt line items** (`items.ts`): printer paper and toner vs. dog treats and board games decide a mixed Amazon/Target basket.
+  Keyword lists only. The generator's `purpose` field is ground truth and is never read.
+- **Evidence guard:** merchant type and role are priors, not facts. Work now needs one fact about the charge itself:
+  - a meeting with a place
+  - a confirmed work trip
+  - near the office in work hours
+  - shipped to the office
+  - a work-heavy basket
+  - two or more matching answers, or earlier decisions on the same repeat purchase
+
+  Otherwise it's capped at unsure.
+- Learning needs ≥ 90% agreement, not 75%. "Uber Eats: 3 of 4 yes" means the merchant is mixed, not that the next one is work.
+
+Still weak, and the reason recall is ~65%:
+- Late-night work dinners and rides home score personal, since after-hours counts against them.
+- Work SaaS with no history goes to unsure: the evidence guard working as designed.
+- Vacations that overlap a calendar event in the same city look like confirmed trips.
+
+The 100-charge set didn't move: 100% in-sample precision, 8% unsure.
 
 ## What changed in phase 2
 

@@ -183,7 +183,8 @@ export function hasDirectEvidence(breakdown: SignalResult[], learned?: "work" | 
     v("office") >= 0.5 ||
     v("shipping") >= 0.99 ||
     (breakdown.find((x) => x.key === "receipt")?.items ?? 0) >= 0.6 ||
-    v("feedback") >= 0.7 ||
+    // one Y is a hint, two agreeing answers are a pattern
+    (v("feedback") >= 0.7 && !/\bonce before\b/.test(breakdown.find((x) => x.key === "feedback")?.detail ?? "")) ||
     (v("recurring") >= 0.7 && /approved as work/.test(rec?.detail ?? ""))
   );
 }

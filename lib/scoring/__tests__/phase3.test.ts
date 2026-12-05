@@ -88,3 +88,25 @@ test("gift guard: souvenirs on a confirmed trip never auto-approve", () => {
   );
   assert.equal(hotel.guard, undefined);
 });
+
+test("receipt line items: the basket decides, not the store", () => {
+  const t = tx({ merchant: "AMZN Mktp US*K93", amount: 85.42 });
+  const r = (items: { name: string; price: number }[]) =>
+    scoreTransaction(t, ctx({ receipts: [{ merchant: "Amazon", amount: 85.42, timestamp: t.timestamp, items }] }));
+  const work = r([{ name: "Printer paper, 5 ream", price: 40 }, { name: "Whiteboard markers", price: 12 }]);
+  const pers = r([{ name: "Dog treats", price: 20 }, { name: "Board game", price: 40 }]);
+  assert.equal(sig(work, "receipt")?.value, 1);
+  assert.match(sig(work, "receipt")?.detail ?? "", /printer paper/);
+  assert.equal(sig(pers, "receipt")?.value, 0);
+  assert.notEqual(pers.tier, "work");
+});
+
+test("evidence guard: merchant type and role alone never auto-approve", () => {
+  // a hotel 300 mi from the office with no meeting, no trip, no answers: could be a vacation
+  const r = scoreTransaction(tx({ merchant: "HYATT REGENCY", amount: 240, lat: 34.05, lng: -118.24 }), ctx({ role: "Account Executive" }));
+  assert.notEqual(r.tier, "work");
+});
+
+test("Dig Inn is a salad place, not a hotel", () => {
+  assert.equal(resolveMerchantSync("DIG INN 7688").category, "fast food");
+});
