@@ -1,0 +1,152 @@
+// Raw card descriptor -> { name, category }.
+// 1. Keyword map (instant, deterministic, so the demo never depends on the network).
+// 2. If the keyword map doesn't recognize it and YDC_API_KEY is set, ask You.com search
+//    and classify the result snippets.
+// 3. Otherwise "other" (source: "fallback").
+import type { Category, MerchantInfo } from "./types";
+
+const KNOWN: [RegExp, string, Category][] = [
+  [/MARRIOTT/, "Marriott", "hotel"],
+  [/HILTON/, "Hilton", "hotel"],
+  [/HYATT/, "Hyatt", "hotel"],
+  [/SHERATON|WESTIN/, "Marriott (Sheraton/Westin)", "hotel"],
+  [/HOLIDAY INN/, "Holiday Inn", "hotel"],
+  [/AIRBNB/, "Airbnb", "hotel"],
+  [/NETFLIX/, "Netflix", "streaming"],
+  [/SPOTIFY/, "Spotify", "streaming"],
+  [/HULU/, "Hulu", "streaming"],
+  [/DISNEY ?PLUS|DISNEYPLUS/, "Disney+", "streaming"],
+  [/HBO ?MAX/, "Max", "streaming"],
+  [/STAPLES/, "Staples", "office_supplies"],
+  [/OFFICE ?DEPOT|OFFICEMAX/, "Office Depot", "office_supplies"],
+  [/WHOLEFDS|WHOLE FOODS/, "Whole Foods Market", "groceries"],
+  [/TRADER JOE/, "Trader Joe's", "groceries"],
+  [/KEY FOOD/, "Key Food", "groceries"],
+  [/SAFEWAY|KROGER|PUBLIX|WEGMANS/, "Grocery store", "groceries"],
+  [/UBER ?EATS|DOORDASH|GRUBHUB/, "Food delivery", "restaurant"],
+  [/UBER/, "Uber", "transport"],
+  [/LYFT/, "Lyft", "transport"],
+  [/\bMTA\b|TAXI|CURB/, "Taxi / transit", "transport"],
+  [/UNITED|DELTA|AMERICAN AIR|JETBLUE|SOUTHWEST/, "Airline", "travel"],
+  [/AMTRAK/, "Amtrak", "travel"],
+  [/STARBUCKS/, "Starbucks", "coffee"],
+  [/BLUE BOTTLE/, "Blue Bottle Coffee", "coffee"],
+  [/DUNKIN/, "Dunkin'", "coffee"],
+  [/SQ \*JOES/, "Joe's Tavern", "restaurant"],
+  [/SWEETGREEN/, "Sweetgreen", "restaurant"],
+  [/CHIPOTLE/, "Chipotle", "restaurant"],
+  [/SHAKE SHACK/, "Shake Shack", "restaurant"],
+  [/PRET/, "Pret A Manger", "restaurant"],
+  [/DIG INN|\bDIG\b/, "Dig", "restaurant"],
+  [/PORTILLO/, "Portillo's", "restaurant"],
+  [/CARBONE/, "Carbone", "restaurant"],
+  [/LUKES LOBSTER/, "Luke's Lobster", "restaurant"],
+  [/LEGAL SEA/, "Legal Sea Foods", "restaurant"],
+  [/PIZZA|GRILL|TAVERN|DINER|BISTRO|KITCHEN|CAFE|SUSHI|TACO/, "", "restaurant"],
+  [/\bAMC\b|REGAL/, "Movie theater", "entertainment"],
+  [/TICKETMASTER|STUBHUB/, "Ticketmaster", "entertainment"],
+  [/STEAM|PLAYSTATION|XBOX/, "Video games", "entertainment"],
+  [/GITHUB/, "GitHub", "software"],
+  [/AWS|AMAZON WEB/, "AWS", "software"],
+  [/FIGMA|NOTION|SLACK|ZOOM|ATLASSIAN/, "Software subscription", "software"],
+];
+
+// Used to classify free text (You.com snippets).
+const CATEGORY_WORDS: Record<Exclude<Category, "other">, string[]> = {
+  hotel: ["hotel", "resort", "lodging", "suites", "inn"],
+  office_supplies: ["office supplies", "office supply", "stationery", "printer", "paper"],
+  travel: ["airline", "airlines", "flight", "railroad", "train"],
+  transport: ["rideshare", "taxi", "ride", "transit"],
+  software: ["software", "saas", "developer", "cloud"],
+  restaurant: ["restaurant", "bar", "grill", "tavern", "dining", "menu", "pizza", "bistro"],
+  coffee: ["coffee", "espresso", "cafe"],
+  groceries: ["grocery", "supermarket", "market", "produce"],
+  streaming: ["streaming", "subscription", "movies", "tv shows", "music"],
+  entertainment: ["tickets", "cinema", "theater", "concert", "games"],
+};
+
+/** Strip card noise: store numbers, "SQ *", "TST*", ".COM" … */
+export function normalizeMerchant(raw: string) {
+  return raw
+    .toUpperCase()
+    .replace(/^(SQ|TST|SP|PY)\s*\*\s*/, "")
+    .replace(/\.COM\b/g, "")
+    .replace(/[#*,.]/g, " ")
+    .replace(/\d+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+
+export function keywordLookup(raw: string): MerchantInfo | null {
+  const up = raw.toUpperCase();
+  for (const [re, name, category] of KNOWN) {
+    if (re.test(up)) return { name: name || titleCase(normalizeMerchant(raw)), category, source: "keyword" };
+  }
+  return null;
+}
+
+function classifyText(text: string): Category {
+  const t = text.toLowerCase();
+  let best: Category = "other";
+  let bestHits = 0;
+  for (const [cat, words] of Object.entries(CATEGORY_WORDS)) {
+    const hits = words.reduce((n, w) => n + (t.split(w).length - 1), 0);
+    if (hits > bestHits) {
+      best = cat as Category;
+      bestHits = hits;
+    }
+  }
+  return best;
+}
+
+// Docs list both hosts for the same v1 endpoint; try the documented api.you.com first.
+const YOU_SEARCH_URLS = ["https://api.you.com/v1/search", "https://ydc-index.io/v1/search"];
+
+async function youSearch(query: string, apiKey: string): Promise<any> {
+  let lastErr: Error | undefined;
+  for (const base of YOU_SEARCH_URLS) {
+    try {
+      const res = await fetch(`${base}?query=${encodeURIComponent(query)}&count=5`, {
+        method: "GET",
+        headers: { "X-API-Key": apiKey },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!res.ok) throw new Error(`You.com ${res.status} from ${new URL(base).host}`);
+      return await res.json();
+    } catch (err) {
+      lastErr = err as Error;
+    }
+  }
+  throw lastErr ?? new Error("You.com search failed");
+}
+
+async function youLookup(raw: string, apiKey: string): Promise<MerchantInfo | null> {
+  const json = await youSearch(`${normalizeMerchant(raw)} business`, apiKey);
+  // Handle both the v1 shape ({results:{web:[]}}) and the legacy shape ({hits:[]})
+  const hits: any[] = json?.results?.web ?? json?.hits ?? [];
+  if (!hits.length) return null;
+  const text = hits
+    .map((h) => [h.title, h.description, ...(h.snippets ?? [])].filter(Boolean).join(" "))
+    .join(" ");
+  const category = classifyText(text);
+  const name = String(hits[0].title ?? normalizeMerchant(raw)).split(/[|\-–:]/)[0].trim();
+  return { name: name || titleCase(normalizeMerchant(raw)), category, source: "youcom" };
+}
+
+export async function lookupMerchant(raw: string): Promise<MerchantInfo> {
+  const known = keywordLookup(raw);
+  if (known) return known;
+
+  const key = process.env.YDC_API_KEY || process.env.YOU_API_KEY; // YOU_API_KEY = old name
+  if (key) {
+    try {
+      const found = await youLookup(raw, key);
+      if (found) return found;
+    } catch (err) {
+      console.warn(`[merchant] You.com lookup failed for "${raw}":`, (err as Error).message);
+    }
+  }
+  return { name: titleCase(normalizeMerchant(raw)), category: "other", source: "fallback" };
+}
