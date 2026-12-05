@@ -18,7 +18,7 @@ const STAGE_LABEL: Partial<Record<Stage, string>> = {
   manager_requested: "manager asked",
   manager_decided: "manager said yes",
   payout_sent: "paid",
-  paid_text_sent: "texted",
+  paid_text_sent: "confirmed",
 };
 
 const PATH_LABEL: Record<TimingSummary["path"], string> = {

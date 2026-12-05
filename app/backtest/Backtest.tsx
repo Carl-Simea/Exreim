@@ -520,7 +520,7 @@ function DecisionRow({ row: r, index, rules, text }: { row: BacktestRow; index: 
                     ⏸ {f}
                   </p>
                 ))}
-                {r.label === "unsure" && <p className="text-zinc-500">Scoring was unsure: the employee would be texted Y/N first.</p>}
+                {r.label === "unsure" && <p className="text-zinc-500">Scoring was unsure: the employee would be asked Y/N first.</p>}
                 <div className="pt-1">
                   {replay && "report" in replay ? (
                     <ReplayPanel report={replay.report} index={replay.index} />

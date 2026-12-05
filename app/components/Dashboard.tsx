@@ -349,7 +349,7 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
           )}
         </section>
 
-        <footer className="mt-16 text-center text-[12px] text-zinc-600">Built with MongoDB, Gemini, Twilio and Stripe test mode.</footer>
+        <footer className="mt-16 text-center text-[12px] text-zinc-600">Built with MongoDB, Gemini and Stripe test mode.</footer>
       </main>
     </MotionConfig>
   );

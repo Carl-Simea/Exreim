@@ -7,7 +7,7 @@ import { totals, type Store } from "@/app/demo/_lib/stores";
 
 /**
  * Demo store checkout at /checkout/<store>. The buyer pays with their own card; "Place order" POSTs to
- * /demo/api/buy, which runs the real /api/charge pipeline (score -> text -> policy -> payout) and puts
+ * /demo/api/buy, which runs the real /api/charge pipeline (score -> ask -> policy -> payout) and puts
  * the charge on the big screen. The confirmation then polls the charge every 1.5s until it's settled.
  */
 
@@ -47,11 +47,16 @@ export default function Checkout({ store, whatsapp = null }: { store: Store; wha
   const count = store.items.reduce((n, i) => n + i.quantity, 0);
 
   useEffect(() => {
-    const saved = localStorage.getItem("checkout_phone");
-    if (saved) setPhone(formatPhone(saved));
+    // no phone field: each device is its own demo employee (the ID is a 555 number the pipeline keys on)
+    let saved = localStorage.getItem("checkout_phone");
+    if (!saved || saved.replace(/\D/g, "").length !== 10) {
+      saved = `555${String(Math.floor(1_000_000 + Math.random() * 8_999_999))}`;
+      localStorage.setItem("checkout_phone", saved);
+    }
+    setPhone(formatPhone(saved));
     setUseWa(localStorage.getItem("checkout_whatsapp") !== "0");
   }, []);
-  const channel: Channel = whatsapp && useWa ? "whatsapp" : "sms";
+  const channel: Channel = "sms"; // messaging is off; kept so nothing downstream changes
 
   function toggleWa(on: boolean) {
     setUseWa(on);
@@ -60,7 +65,8 @@ export default function Checkout({ store, whatsapp = null }: { store: Store; wha
 
   async function pay() {
     if (status.kind === "paying") return;
-    const d = digits(phone);
+    let d = digits(phone);
+    if (d.length !== 10) d = `555${String(Math.floor(1_000_000 + Math.random() * 8_999_999))}`;
     if (d.length !== 10) {
       setPhoneError(d.length === 0 ? "Enter your mobile number. We text it to confirm your reimbursement." : "Enter all 10 digits of your mobile number.");
       phoneRef.current?.focus();
@@ -75,7 +81,7 @@ export default function Checkout({ store, whatsapp = null }: { store: Store; wha
       const res = await fetch("/demo/api/buy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ store: store.slug, phone: d, ...(whatsapp ? { whatsapp: channel === "whatsapp" } : {}) }),
+        body: JSON.stringify({ store: store.slug, phone: d }),
       });
       const raw: unknown = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -91,7 +97,7 @@ export default function Checkout({ store, whatsapp = null }: { store: Store; wha
     }
   }
 
-  if (status.kind === "done") return <Success store={store} initial={status.ev} total={total} phone={formatPhone(phone)} channel={channel} ms={status.ms} />;
+  if (status.kind === "done") return <Success store={store} initial={status.ev} total={total} phone={formatPhone(digits(phone).length === 10 ? phone : "")} channel={channel} ms={status.ms} />;
 
   return (
     <Shell store={store}>
@@ -121,44 +127,6 @@ export default function Checkout({ store, whatsapp = null }: { store: Store; wha
               </li>
             ))}
           </ul>
-        </section>
-
-        <section className="mt-3 rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
-          <label htmlFor="phone" className="text-[15px] font-semibold">
-            Mobile number <span className="text-red-600">*</span>
-          </label>
-          <p className="mt-0.5 text-[13px] text-zinc-500">Required. We text you to confirm it was for work, then pay you back.</p>
-          <div
-            className={`mt-3 flex items-center rounded-xl border bg-white px-3 transition focus-within:ring-4 ${
-              phoneError ? "border-red-500 focus-within:ring-red-500/10" : "border-zinc-300 focus-within:border-zinc-900 focus-within:ring-zinc-900/5"
-            }`}
-          >
-            <span className="mr-2.5 flex shrink-0 select-none items-center gap-1 whitespace-nowrap border-r border-zinc-200 pr-2.5 text-[16px] text-zinc-600">
-              <span aria-hidden>🇺🇸</span>+1
-            </span>
-            <input
-              ref={phoneRef}
-              id="phone"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel-national"
-              placeholder="(555) 123-4567"
-              aria-invalid={Boolean(phoneError)}
-              aria-describedby={phoneError ? "phone-error" : undefined}
-              value={phone}
-              onChange={(e) => {
-                setPhone(formatPhone(e.target.value));
-                if (phoneError) setPhoneError(null);
-              }}
-              className="h-12 w-full bg-transparent text-[16px] tabular-nums outline-none placeholder:text-zinc-400"
-            />
-          </div>
-          {phoneError && (
-            <p id="phone-error" role="alert" data-testid="phone-error" className="mt-1.5 text-[13px] font-medium text-red-600">
-              {phoneError}
-            </p>
-          )}
-          {whatsapp && <WhatsAppOptIn wa={whatsapp} on={useWa} onChange={toggleWa} />}
         </section>
 
         <section className="mt-3 rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
@@ -263,9 +231,9 @@ function describe(ev: Ev, total: number, phone: string, wa: boolean): { tone: To
     case "personal":
       return { tone: "no", title: "Marked personal", body: "Nothing to pay back. It stays off the company's books." };
     case "held":
-      return { tone: "wait", title: "Held for a quick review", body: o.reason || "Finance will take a look. We'll text you when it's paid." };
+      return { tone: "wait", title: "Held for a quick review", body: o.reason || "Finance will take a look. This screen updates when it's paid." };
     case "texted":
-      return { tone: "wait", title: "Was this for work?", body: `We ${wa ? "messaged" : "texted"} ${phone}${wa ? " on WhatsApp" : ""}. Reply Y or N there, or tap below.` };
+      return { tone: "wait", title: "Was this for work?", body: "Answer below. Say yes and you're paid back on the spot." };
     default:
       return { tone: "wait", title: "Checking…", body: "Scoring your purchase." };
   }
@@ -322,7 +290,7 @@ function Success({ store, initial, total, phone, channel, ms }: { store: Store; 
     { label: "Charged to your Visa •••• 4242", done: true },
     { label: tier ? (tier === "work" ? "Scored as a work purchase" : `Scored as ${tier}`) : "Scored", done: Boolean(tier) },
     { label: k === "personal" ? "Skipped: you said personal" : "Checked against company policy", done: settled || k === "held" },
-    { label: k === "paid" || k === "partial" ? "Paid back to your card" : k === "blocked" || k === "personal" ? "Nothing to pay back" : "Waiting on you", done: settled },
+    { label: k === "paid" || k === "partial" ? "Paid back to your card" : k === "blocked" || k === "personal" ? "Nothing to pay back" : "Waiting on your answer", done: settled },
   ];
   const badge = o.tone === "paid" ? "bg-emerald-500" : o.tone === "wait" ? "bg-amber-400" : "bg-zinc-400";
   const dot = o.tone === "paid" ? "bg-emerald-400" : o.tone === "wait" ? "bg-amber-400" : "bg-rose-400";
@@ -336,12 +304,46 @@ function Success({ store, initial, total, phone, channel, ms }: { store: Store; 
         <h1 className="mt-5 text-[24px] font-bold tracking-tight">Order placed</h1>
         <p className="mt-0.5 text-[14px] text-zinc-500">
           {store.name} · {usd(total)} on Visa •••• 4242
-          <br />
-          <span data-testid="texted-to">
-            {wa ? "Updates on WhatsApp to " : "Texted "}
-            <span className="whitespace-nowrap font-medium text-zinc-700">+1 {phone}</span>
-          </span>
         </p>
+
+        {k === "texted" && (
+          <section data-testid="text-reply" className="mt-7 w-full animate-[rise_.45s_ease-out_both] overflow-hidden rounded-3xl bg-white text-left shadow-[0_12px_40px_rgba(0,0,0,0.12)] ring-1 ring-black/5">
+            <div className="px-5 pb-4 pt-5">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.14em]" style={{ color: store.color }}>
+                One quick question
+              </p>
+              <p className="mt-1.5 text-[26px] font-bold leading-tight tracking-tight">Was this for work?</p>
+              <p className="mt-1 text-[15px] text-zinc-500">
+                {usd(total)} at {store.name}. Yes, and you&apos;re paid back to your Visa •••• 4242 right now.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 px-5 pb-5">
+              <button
+                data-testid="reply-y"
+                disabled={!!replying}
+                onClick={() => reply("Y")}
+                className="flex h-16 flex-col items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-[0_6px_16px_rgba(16,185,129,0.35)] transition active:scale-[0.98] disabled:opacity-60"
+              >
+                <span className="text-[18px] font-bold leading-none">{replying === "Y" ? "Paying…" : "Yes, work"}</span>
+                <span className="mt-1 text-[12px] font-medium opacity-80">pay me back</span>
+              </button>
+              <button
+                data-testid="reply-n"
+                disabled={!!replying}
+                onClick={() => reply("N")}
+                className="flex h-16 flex-col items-center justify-center rounded-2xl bg-zinc-100 text-zinc-800 ring-1 ring-inset ring-zinc-200 transition active:scale-[0.98] disabled:opacity-60"
+              >
+                <span className="text-[18px] font-bold leading-none">{replying === "N" ? "Saving…" : "No, personal"}</span>
+                <span className="mt-1 text-[12px] font-medium text-zinc-500">keep it private</span>
+              </button>
+            </div>
+            {replyError && (
+              <p role="alert" className="-mt-2 px-5 pb-4 text-[13px] font-medium text-red-600">
+                {replyError}
+              </p>
+            )}
+          </section>
+        )}
 
         <section data-testid="reimbursement" data-kind={k} className="mt-7 w-full animate-[rise_.5s_.15s_ease-out_both] overflow-hidden rounded-3xl bg-zinc-950 text-left text-white shadow-xl">
           <div className="p-5">
@@ -379,38 +381,7 @@ function Success({ store, initial, total, phone, channel, ms }: { store: Store; 
           <p className="border-t border-white/10 px-5 py-3 text-[12px] text-zinc-500">Decided in {ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`}, before you left the checkout.</p>
         </section>
 
-        {k === "texted" && (
-          <div data-testid="text-reply" className="mt-4 w-full rounded-2xl bg-white p-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
-            <p className="text-[12px] font-medium uppercase tracking-[0.12em] text-zinc-400">{wa ? "WhatsApp" : "Text message"} to +1 {phone}</p>
-            <p className="mt-2 inline-block max-w-[90%] rounded-2xl rounded-bl-sm bg-zinc-100 px-3 py-2 text-[15px] leading-snug text-zinc-800">
-              You spent {usd(total)} at {store.name}. Work expense? Reply Y or N
-            </p>
-            <p className="mt-3 text-[13px] text-zinc-500">Reply in {wa ? "WhatsApp" : "your texts"}, or answer here:</p>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <button data-testid="reply-y" disabled={!!replying} onClick={() => reply("Y")} className="h-12 rounded-full bg-emerald-500 text-[16px] font-semibold text-white disabled:opacity-60">
-                {replying === "Y" ? "Sending…" : "Y · work"}
-              </button>
-              <button data-testid="reply-n" disabled={!!replying} onClick={() => reply("N")} className="h-12 rounded-full bg-zinc-200 text-[16px] font-semibold text-zinc-800 disabled:opacity-60">
-                {replying === "N" ? "Sending…" : "N · personal"}
-              </button>
-            </div>
-            {replyError && (
-              <p role="alert" className="mt-2 text-[13px] font-medium text-red-600">
-                {replyError}
-              </p>
-            )}
-          </div>
-        )}
-
-        <div className="mt-4 flex w-full items-center gap-3 rounded-2xl bg-white p-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
-          <span className="text-2xl" aria-hidden>
-            {wa ? <WaIcon /> : "💬"}
-          </span>
-          <p className="text-[14px] leading-snug text-zinc-700">
-            We {wa ? "messaged" : "texted"} <span className="whitespace-nowrap font-medium">+1 {phone}</span>
-            {wa ? " on WhatsApp" : ""} with the details. This screen updates on its own.
-          </p>
-        </div>
+        <div className="mt-4 w-full rounded-2xl bg-white p-4 text-left text-[13px] text-zinc-500 shadow-[0_1px_2px_rgba(0,0,0,0.06)]">This screen updates on its own.</div>
         <button onClick={() => window.location.reload()} className="mt-6 text-[14px] font-medium" style={{ color: store.color }}>
           Start a new order
         </button>

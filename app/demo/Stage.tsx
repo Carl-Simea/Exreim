@@ -137,11 +137,6 @@ export default function Stage({ qrs, initial, initialStats, now, dinnerSize, war
                     {EMOJI[e.scenario]} {e.merchant} · {usd(e.amount)}
                   </p>
                   <p className={`mt-0.5 truncate text-[clamp(13px,0.95vw,18px)] font-medium ${outcomeColor(e)}`}>{e.outcome.title}</p>
-                  {e.messages?.[0] && (
-                    <p className="mt-1 flex items-center gap-1.5 truncate text-[clamp(11px,0.75vw,14px)] text-zinc-500">
-                      <ChannelBadge channel={e.messages[0].channel} /> {e.messages.length} message{e.messages.length === 1 ? "" : "s"}
-                    </p>
-                  )}
                 </motion.div>
               ))}
             </AnimatePresence>
@@ -302,7 +297,6 @@ function Live({ ev, offset, dinnerSize }: { ev: DemoEvent; offset: React.RefObje
                   {ev.source === "local" && <span className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[12px] text-zinc-500 ring-1 ring-inset ring-white/10">scored locally (pipeline offline)</span>}
                   {ev.note && <span className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[12px] text-zinc-500 ring-1 ring-inset ring-white/10">{ev.note}</span>}
                 </div>
-                <Messages ev={ev} />
               </motion.div>
             </>
           ) : (

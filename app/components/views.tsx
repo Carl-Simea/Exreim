@@ -328,18 +328,7 @@ export function EmployeeView({
                 Paid in cash? Add a receipt
               </Link>
             </div>
-            <h3 className="mt-7 text-center text-[13px] text-zinc-500">Messages</h3>
-            <div className="mt-3 flex flex-col gap-2">
-              {!detail.texts.length && <p className="text-center text-[14px] text-zinc-600">No texts yet.</p>}
-              <AnimatePresence initial={false}>
-                {detail.texts.map((t) => (
-                  <motion.div key={t.sid + t.createdAt} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="max-w-[85%] self-start">
-                    <p className="rounded-[20px] rounded-bl-[6px] bg-zinc-800 px-3.5 py-2 text-[15px] leading-snug text-zinc-100">{t.body}</p>
-                    <TimeAgo iso={t.createdAt} className="mt-1 block pl-2 text-[11px] text-zinc-600" />
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </div>
+            {/* messaging is off: no message log */}
           </div>
 
           <div className="min-w-0">

@@ -30,5 +30,5 @@ function whatsapp(): WhatsApp | null {
 export default async function StoreCheckoutPage({ params }: Props) {
   const store = storeBySlug((await params).store);
   if (!store) notFound();
-  return <Checkout store={store} whatsapp={whatsapp()} />;
+  return <Checkout store={store} />;
 }

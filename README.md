@@ -45,13 +45,11 @@ just `MONGODB_URI`. The dashboard badge says "mock" when an adapter is mocked.
 | variable | needed for | notes |
 | --- | --- | --- |
 | `MONGODB_URI` | **required** | Atlas `mongodb+srv://...`; db name from the path, default `reimburse` |
-| `NEXT_PUBLIC_APP_URL` | deploys | public base URL, used for Twilio webhooks + links. Falls back to `VERCEL_URL` |
+| `NEXT_PUBLIC_APP_URL` | deploys | public base URL, used for links. Falls back to `VERCEL_URL` |
 | `COMPANY_ID` | optional | default `co_acme` |
-| `DEMO_MODE` | demos | `1`: Twilio / Stripe / CDP / Monk / Gemini-explainer calls return instant mocks; Mongo stays real |
+| `DEMO_MODE` | demos | `1`: Stripe / CDP / Monk / Gemini-explainer calls return instant mocks; Mongo stays real |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Gemini | policy compiler, receipt vision, explanations |
-| `TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_NUMBER` | real texts | point the number's webhook at `$NEXT_PUBLIC_APP_URL/api/sms` |
 | `MANAGER_PHONE` | approvals by text | |
-| `TWILIO_SKIP_SIGNATURE` | local curl only | never set in production |
 | `STRIPE_SECRET_KEY`, `STRIPE_PAYOUT_DESTINATION` | Stripe payouts | `sk_test_` keys only |
 | `CDP_API_KEY_ID`, `CDP_API_KEY_SECRET`, `CDP_WALLET_SECRET`, `CDP_ACCOUNT_NAME`, `PAYOUT_RAIL`, `USDC_RECIPIENT` | USDC rail | Base Sepolia via Coinbase CDP |
 | `APPROVE_API_TOKEN` | approvals API | bearer token for programmatic approve/reject |
@@ -71,7 +69,6 @@ The repo is connected to Vercel: `main` is production, every branch gets a previ
 2. Vercel project settings, Environment Variables: set `MONGODB_URI` and `NEXT_PUBLIC_APP_URL` (your production URL) plus any sponsor keys. `DEMO_MODE=1` for stage demos.
 3. Push. Build is plain `next build`; `vercel.json` pins `iad1` (next to Atlas us-east-1) and gives API routes 30s (`/api/stream` sets its own 60s).
 4. Seed once: `MONGODB_URI=<atlas> npm run seed` from your machine, or hit **Demo reset** on the deployed dashboard.
-5. Twilio: set the number's incoming-message webhook to `https://<prod>/api/sms`.
 
 Serverless notes: the Mongo client is cached on `globalThis` (one pool per warm function). The live
 stream is SSE that closes every ~50s; the browser reconnects on its own and falls back to polling if

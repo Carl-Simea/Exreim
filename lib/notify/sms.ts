@@ -111,7 +111,11 @@ const on = (v?: string) => /^(1|true|yes|on)$/i.test(v ?? "");
  * DEMO_MOCK_TEXTS=1 simulates everything.
  */
 
+/** MESSAGING_ENABLED=true turns texts back on. Off (the default): nothing leaves the app, no Twilio calls. */
+export const messagingEnabled = () => on(process.env.MESSAGING_ENABLED);
+
 export function realSend(channel: Channel): boolean {
+  if (!messagingEnabled()) return false;
   if (on(process.env.DEMO_MOCK_TEXTS) || !canSend(channel)) return false;
   if (isDemo() && channel === "sms") return on(process.env.DEMO_REAL_SMS);
   return true;
@@ -197,6 +201,7 @@ async function deliver(to: string, body: string, channel: Channel): Promise<Sent
   const base = { to, body, channel };
   try {
     if (override) return { ...base, ...(await override(to, body, channel)), mocked: true };
+    if (!messagingEnabled()) return { ...base, sid: isDemo() ? demoIds.twilioSid() : `mock_${Date.now()}`, mocked: true };
     // SMS_MODE=sim: SMS goes to the /phone page (sim_messages) instead of Twilio. WhatsApp is left
     // alone, so phones that joined the sandbox still get real WhatsApp messages.
     if (channel === "sms" && isSimSms()) {

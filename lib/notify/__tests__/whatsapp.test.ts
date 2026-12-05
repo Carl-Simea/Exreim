@@ -85,6 +85,7 @@ test("WhatsApp webhook checks the signature against its own path", async () => {
 });
 
 test("DEMO_MODE: SMS stays simulated, WhatsApp sends for real once configured", () => {
+  process.env.MESSAGING_ENABLED = "true";
   process.env.DEMO_MODE = "true";
   process.env.TWILIO_SID = "AC1";
   process.env.TWILIO_TOKEN = "t";
@@ -101,6 +102,7 @@ test("DEMO_MODE: SMS stays simulated, WhatsApp sends for real once configured", 
 
 // ---- a configured Twilio never silently simulates ----
 function twilioOnVercel() {
+  process.env.MESSAGING_ENABLED = "true";
   process.env.DEMO_MODE = "true";
   process.env.TWILIO_SID = "AC1";
   process.env.TWILIO_TOKEN = "t";

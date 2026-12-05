@@ -201,7 +201,7 @@ function outcomeFrom(p: Purchase, tier: DemoEvent["tier"], policy: { approvedAmo
   if (policy?.status === "rejected" || (policy && policy.approvedAmount <= 0 && excluded.length))
     return { kind: "blocked", paid: 0, title: "Blocked", reason: cutReason(excluded) || policy.message || "not covered by policy", excluded };
   if (policy?.status === "flagged") return { kind: "held", paid: 0, title: "Held for review", reason: policy.flags?.join(" · ") || policy.message || "needs a human look", excluded };
-  if (tier === "unsure" && (!live || live.action === "texted")) return { kind: "texted", paid: 0, title: "Texted: was this for work?", reason: "reply Y or N to get paid", excluded };
+  if (tier === "unsure" && (!live || live.action === "texted")) return { kind: "texted", paid: 0, title: "Asked: was this for work?", reason: "they answer Y or N on the checkout screen", excluded };
   const paid = round(live?.payout?.amount ?? policy?.approvedAmount ?? 0);
   if (!policy && !live?.payout) return { kind: "pending", paid: 0, title: "Checking…", reason: "", excluded };
   const partial = paid < p.amount - 0.005;
