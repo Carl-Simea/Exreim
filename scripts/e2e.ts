@@ -20,6 +20,7 @@ import { buildSimulation } from "../lib/simulate";
 import { getDashboardData } from "../lib/dashboard";
 import { approvePayout } from "../lib/payout/approve";
 import { usd } from "../lib/format";
+import { openForEmployee, PRIVATE_MERCHANT } from "../lib/sponsors/oasis";
 import { setDeps } from "../lib/payout/deps";
 
 const BASE = process.env.E2E_BASE_URL?.replace(/\/$/, "");
@@ -182,6 +183,18 @@ async function main() {
   const personal = fired.filter((f) => f.tier === "personal").map((f) => f.id);
   assert.equal(await c.payouts.countDocuments({ transactionId: { $in: personal } }), 0);
   ok(`${personal.length} personal charges ignored, no payouts`);
+
+  // 9. Oasis: personal charges are stored redacted + sealed; only the employee's key opens them
+  const leaked = await c.transactions.countDocuments({ id: { $in: personal }, $or: [{ merchant: { $ne: PRIVATE_MERCHANT } }, { lat: { $ne: 0 } }] });
+  assert.equal(leaked, 0, "a personal charge was stored in the clear");
+  const sealedDec = await c.decisions.findOne({ transactionId: { $in: personal }, private: true });
+  assert.ok(sealedDec?.sealed, "personal decision not sealed");
+  assert.equal(sealedDec.signals.length, 0);
+  const opened = await openForEmployee(sealedDec.employeeId, sealedDec.sealed);
+  const original = fired.find((f) => f.id === sealedDec.transactionId);
+  assert.equal(opened.amount, original?.amount);
+  await assert.rejects(openForEmployee(sealedDec.employeeId === "emp_maya" ? "emp_priya" : "emp_maya", sealedDec.sealed));
+  ok(`Oasis: ${personal.length} personal charges stored redacted; ${opened.merchant} opens only for its employee (${sealedDec.sealed.attestation.mode})`);
 
   finish();
 
