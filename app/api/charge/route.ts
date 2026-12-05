@@ -8,6 +8,7 @@ import { CHARGE_LIMIT, rateLimit } from "@/lib/notify/ratelimit";
 import { deps } from "@/lib/payout/deps";
 import { saveKnownItems, startReimbursement } from "@/lib/payout/reimburse";
 import { isDemo } from "@/lib/payout/demo";
+import { findOrCreateDemoEmployee } from "@/lib/demo-employee";
 import { mark } from "@/lib/payout/timing";
 import { buildScoringContext } from "@/lib/context";
 import { recordChargeEvent } from "@/lib/sponsors/mongodb-live";
@@ -18,22 +19,6 @@ export const runtime = "nodejs";
 // middle of the unsure band (tuned thresholds 0.44..0.49)
 const DEMO_UNSURE_SCORE = 0.465;
 
-async function createDemoEmployee(c: Awaited<ReturnType<typeof deps.collections>>, phone: string): Promise<Employee | null> {
-  const template = await c.employees.findOne({ id: process.env.DEMO_EMPLOYEE_ID ?? "emp_priya" }, { projection: { _id: 0 } });
-  if (!template) return null;
-  const emp: Employee = {
-    ...template,
-    id: `emp_demo_${phone.replace(/[^0-9]/g, "")}`,
-    name: `Guest ${phone.slice(-4)}`,
-    phone,
-  };
-  try {
-    await c.employees.insertOne({ ...emp });
-  } catch {
-    // raced with another request for the same phone
-  }
-  return (await c.employees.findOne({ phone })) ?? emp;
-}
 export const dynamic = "force-dynamic";
 
 const EXPLAIN_BUDGET_MS = 1200;
@@ -79,7 +64,7 @@ export async function POST(req: Request) {
   let employee: Employee | null = await c.employees.findOne({ phone: body.phone });
   // demo checkout / DEMO_MODE: any phone works. An unknown number becomes a demo employee at the demo
   // employee's office, so texts go to (and Y replies come from) that phone.
-  if (!employee && (isDemo() || body.demo)) employee = await createDemoEmployee(c, body.phone);
+  if (!employee && (isDemo() || body.demo)) employee = await findOrCreateDemoEmployee(c, body.phone);
   if (!employee) return NextResponse.json({ error: `no employee with phone ${body.phone}` }, { status: 404 });
 
   const tx: Transaction = {
@@ -164,7 +149,9 @@ export async function POST(req: Request) {
   return NextResponse.json({
     orderId: tx.id,
     transaction: isPrivate ? stored : tx,
-    score: isPrivate ? { tier: "personal", score: score.score, reason: PRIVATE_REASON, private: true } : { tier: score.tier, score: score.score, reason: score.reason },
+    score: isPrivate
+      ? { tier: "personal", score: score.score, reason: PRIVATE_REASON, private: true }
+      : { tier: score.tier, score: score.score, reason: score.reason, signals: score.signals, bars: score.bars },
     ...action,
   });
 }

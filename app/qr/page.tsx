@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { encodeQR, qrPath } from "./qr";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Scan to try · Instant Reimbursement" };
+export const metadata: Metadata = { title: "Scan to try · Exreim" };
 
 /** Public URL of the app: NEXT_PUBLIC_APP_URL, else the host this request came in on (Vercel previews). */
 async function appUrl(): Promise<string> {
@@ -26,7 +26,7 @@ export default async function QrPage() {
         <p className="text-[12px] font-medium uppercase tracking-[0.16em] text-emerald-400/90">Live demo</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-zinc-50 sm:text-4xl">Buy something. Get paid back.</h1>
         <p className="mx-auto mt-3 max-w-sm text-[15px] leading-relaxed text-zinc-400">
-          Scan with your phone camera, buy office supplies at our demo CVS, and watch the reimbursement land in seconds.
+          Scan with your phone camera, buy office supplies at our demo Staples, and watch the reimbursement land in seconds.
         </p>
         <div className="mx-auto mt-8 w-full max-w-[360px] rounded-[28px] bg-white p-5 shadow-2xl shadow-emerald-500/10 ring-1 ring-white/10">
           <svg viewBox={`0 0 ${size} ${size}`} className="block h-auto w-full" shapeRendering="crispEdges" role="img" aria-label={`QR code for ${pretty}`}>

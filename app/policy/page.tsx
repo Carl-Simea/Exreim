@@ -6,7 +6,7 @@ import { getCachedPerDiemRates, nimbleConfigured, perDiemStale, refreshPerDiemRa
 import PolicyEditor from "./PolicyEditor";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Expense policy · Instant Reimbursement" };
+export const metadata: Metadata = { title: "Expense policy · Exreim" };
 
 export default async function PolicyPage() {
   const [policy, rates] = await Promise.all([getActivePolicy(), getCachedPerDiemRates()]);

@@ -282,6 +282,7 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
   ];
 
   const pages = [
+    { href: "/demo", label: "Live demo" },
     { href: "/policy", label: "Policy" },
     { href: "/rebills", label: "Rebills" },
     { href: "/backtest", label: "Backtest" },
@@ -292,7 +293,7 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
     <MotionConfig reducedMotion="user">
       <nav className="sticky top-0 z-20 border-b border-white/[0.08] bg-black/70 backdrop-blur-xl backdrop-saturate-150">
         <div className="mx-auto flex h-13 max-w-5xl items-center gap-3 overflow-x-auto px-4 [scrollbar-width:none] sm:gap-6 sm:px-5">
-          <span className="shrink-0 text-[17px] font-semibold tracking-tight">Reimburse</span>
+          <span className="shrink-0 text-[17px] font-semibold tracking-tight">Exreim</span>
           <div className="flex flex-1 justify-end gap-3 sm:gap-6">
             {pages.map((p) => (
               <Link key={p.href} href={p.href} className="text-[13px] text-zinc-400 transition hover:text-zinc-100 sm:text-[14px]">
