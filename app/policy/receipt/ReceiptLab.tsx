@@ -5,10 +5,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Card, PoweredBy, Ticker } from "@/app/components/ui";
 import { usd } from "@/lib/format";
+import type { SampleName } from "@/lib/policy/receipt-sample";
 import { chargeLevelCuts, itemVerdicts, type ItemVerdict } from "@/lib/policy/verdicts";
 import { scanReceipt, scanSample, type ScanResult } from "./actions";
 
-const SAMPLE_SRC = "/policy/receipt/sample.svg";
+const sampleSrc = (name: SampleName) => `/policy/receipt/sample.svg?sample=${name}`;
+
+export type SampleOption = { name: SampleName; label: string; size: { width: number; height: number } };
 
 const TONE: Record<ItemVerdict["verdict"], { box: string; chip: string; dot: string; text: string; label: string }> = {
   approved: { box: "ring-emerald-400/90 bg-emerald-400/[0.10]", chip: "bg-emerald-500 text-emerald-950", dot: "bg-emerald-400", text: "text-emerald-300", label: "Paid" },
@@ -16,10 +19,12 @@ const TONE: Record<ItemVerdict["verdict"], { box: string; chip: string; dot: str
   held: { box: "ring-amber-400/90 bg-amber-400/[0.12]", chip: "bg-amber-400 text-amber-950", dot: "bg-amber-300", text: "text-amber-200", label: "Held" },
 };
 
-export default function ReceiptLab({ initial, sampleSize, live }: { initial: ScanResult; sampleSize: { width: number; height: number }; live: { gemini: boolean; archil: boolean } }) {
+export default function ReceiptLab({ initial, samples, live }: { initial: ScanResult; samples: SampleOption[]; live: { gemini: boolean; archil: boolean } }) {
   const [scan, setScan] = useState<ScanResult>(initial);
-  const [src, setSrc] = useState(SAMPLE_SRC);
-  const [aspect, setAspect] = useState(sampleSize.width / sampleSize.height);
+  const [sample, setSample] = useState<SampleName>(initial.sample ?? "cvs");
+  const sizeOf = (name: SampleName) => samples.find((s) => s.name === name)?.size ?? samples[0].size;
+  const [src, setSrc] = useState(sampleSrc(sample));
+  const [aspect, setAspect] = useState(() => sizeOf(sample).width / sizeOf(sample).height);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -60,8 +65,10 @@ export default function ReceiptLab({ initial, sampleSize, live }: { initial: Sca
         setSrc(url);
       } else {
         URL.revokeObjectURL(url);
-        setSrc(SAMPLE_SRC);
-        setAspect(sampleSize.width / sampleSize.height);
+        const name = res.sample ?? "cvs";
+        setSample(name);
+        setSrc(sampleSrc(name));
+        setAspect(sizeOf(name).width / sizeOf(name).height);
       }
       setScan(res);
       setRun((n) => n + 1);
@@ -73,14 +80,18 @@ export default function ReceiptLab({ initial, sampleSize, live }: { initial: Sca
     }
   };
 
-  const reset = async () => {
+  const loadSample = async (name: SampleName) => {
     setBusy(true);
     setError(null);
     try {
-      setScan(await scanSample());
-      setSrc(SAMPLE_SRC);
-      setAspect(sampleSize.width / sampleSize.height);
+      setScan(await scanSample(name));
+      setSample(name);
+      setSrc(sampleSrc(name));
+      setAspect(sizeOf(name).width / sizeOf(name).height);
       setRun((n) => n + 1);
+      const url = new URL(window.location.href);
+      url.searchParams.set("sample", name);
+      window.history.replaceState(null, "", url);
     } finally {
       setBusy(false);
     }
@@ -174,10 +185,29 @@ export default function ReceiptLab({ initial, sampleSize, live }: { initial: Sca
               Scan a receipt
             </button>
             {scan.source === "gemini" && (
-              <button onClick={reset} disabled={busy} className="h-11 rounded-xl px-4 text-[14px] text-zinc-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.04]">
+              <button onClick={() => loadSample(sample)} disabled={busy} className="h-11 rounded-xl px-4 text-[14px] text-zinc-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.04]">
                 Back to sample
               </button>
             )}
+          </div>
+          <div className="mx-auto mt-3 flex max-w-[460px] items-center justify-center gap-2 text-[12px]">
+            <span className="text-zinc-500">Samples</span>
+            <div className="inline-flex rounded-lg p-0.5 ring-1 ring-inset ring-white/10">
+              {samples.map((s) => {
+                const on = scan.source === "sample" && sample === s.name;
+                return (
+                  <button
+                    key={s.name}
+                    onClick={() => loadSample(s.name)}
+                    disabled={busy || on}
+                    aria-pressed={on}
+                    className={`h-8 rounded-md px-3 transition ${on ? "bg-white/[0.08] text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}
+                  >
+                    {s.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           {error && <p className="mt-3 text-center text-[13px] text-rose-300">{error}</p>}
           {scan.note && <p className="mx-auto mt-3 max-w-[460px] text-center text-[12px] text-amber-200/80">{scan.note}</p>}

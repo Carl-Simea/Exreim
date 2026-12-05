@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Instant Reimbursement Agent",
-  description: "AI that spots your work expenses and pays you back instantly",
+  title: "Exreim",
+  description: "Exreim spots your work expenses and pays you back in seconds",
 };
 
 export default function RootLayout({

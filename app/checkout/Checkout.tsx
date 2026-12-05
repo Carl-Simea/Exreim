@@ -27,9 +27,10 @@ const TAX_RATE = 0.0625;
 type Item = { id: string; name: string; detail: string; price: number; emoji: string; tint: string };
 
 const ITEMS: Item[] = [
+  { id: "tp", name: "Ultra Soft Toilet Paper", detail: "12 Mega Rolls", price: 14.2, emoji: "🧻", tint: "bg-sky-50" },
   { id: "paper", name: "Copy Paper, 8.5 x 11", detail: "500 sheets", price: 10.99, emoji: "📄", tint: "bg-amber-50" },
-  { id: "markers", name: "Dry-Erase Markers", detail: "4 pack", price: 7.49, emoji: "🖊️", tint: "bg-sky-50" },
-  { id: "snacks", name: "Snacks Variety Pack", detail: "30 ct", price: 15.99, emoji: "🍿", tint: "bg-emerald-50" },
+  { id: "markers", name: "Dry-Erase Markers", detail: "4 pack", price: 7.49, emoji: "🖊️", tint: "bg-violet-50" },
+  { id: "snacks", name: "Snacks Variety Pack", detail: "30 ct", price: 7.99, emoji: "🍿", tint: "bg-emerald-50" },
 ];
 
 const round = (n: number) => Math.round(n * 100) / 100;

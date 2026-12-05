@@ -8,7 +8,7 @@ import { loadBacktestData } from "./data";
 import { runView } from "./run";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Backtest · Instant Reimbursement" };
+export const metadata: Metadata = { title: "Backtest · Exreim" };
 
 export default async function BacktestPage() {
   const [policy, data, rates, prices] = await Promise.all([getActivePolicy(), loadBacktestData(), getCachedPerDiemRates(), getCachedMarketPrices()]);

@@ -239,9 +239,10 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
       <header className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="flex items-center gap-3">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-400 text-sm font-bold text-emerald-950">R</div>
-            <h1 className="text-lg font-semibold tracking-tight text-zinc-100">Instant Reimbursement</h1>
+            <div className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-400 text-sm font-bold text-emerald-950">E</div>
+            <h1 className="text-lg font-semibold tracking-tight text-zinc-100">Exreim</h1>
             <LiveDot mode={live} />
+            <a href="/demo" className="ml-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[12px] font-medium text-emerald-300 hover:bg-emerald-500/25">Live demo →</a>
           </div>
           <p className="mt-2 text-sm text-zinc-500">Spots work charges and pays people back in seconds. No receipts, no expense reports.</p>
         </div>
