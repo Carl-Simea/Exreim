@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Checkout from "./Checkout";
 
-export const metadata: Metadata = { title: "CVS Pharmacy · Checkout" };
+export const metadata: Metadata = { title: "Staples · Checkout" };
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,

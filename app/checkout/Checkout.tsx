@@ -7,8 +7,8 @@ import { useEffect, useMemo, useState } from "react";
  *
  * {
  *   phone: "+15551234567",          // E.164
- *   merchant: "CVS Pharmacy",
- *   category: "pharmacy",
+ *   merchant: "Staples",
+ *   category: "office_supplies",
  *   amount: 33.66,                   // dollars, tax included
  *   amountCents: 3366,
  *   subtotal: 31.68,
@@ -17,15 +17,15 @@ import { useEffect, useMemo, useState } from "react";
  * }
  */
 
-const MERCHANT = "CVS Pharmacy";
+const MERCHANT = "Staples";
 const TAX_RATE = 0.0625;
 
 type Item = { id: string; name: string; detail: string; price: number; emoji: string; tint: string };
 
 const ITEMS: Item[] = [
-  { id: "tp", name: "Ultra Soft Toilet Paper", detail: "12 Mega Rolls", price: 14.2, emoji: "🧻", tint: "bg-sky-50" },
-  { id: "soap", name: "Foaming Hand Soap", detail: "2 pack · 7.5 fl oz", price: 6.49, emoji: "🧼", tint: "bg-emerald-50" },
   { id: "paper", name: "Copy Paper, 8.5 x 11", detail: "500 sheets", price: 10.99, emoji: "📄", tint: "bg-amber-50" },
+  { id: "markers", name: "Dry-Erase Markers", detail: "4 pack", price: 7.49, emoji: "🖊️", tint: "bg-sky-50" },
+  { id: "snacks", name: "Snacks Variety Pack", detail: "30 ct", price: 15.99, emoji: "🍿", tint: "bg-emerald-50" },
 ];
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -79,7 +79,7 @@ export default function Checkout() {
         body: JSON.stringify({
           phone: `+1${digits(phone)}`,
           merchant: MERCHANT,
-          category: "pharmacy",
+          category: "office_supplies",
           amount: total,
           amountCents: Math.round(total * 100),
           subtotal,
@@ -212,8 +212,8 @@ function Header() {
     <header className="sticky top-0 z-10 bg-[#cc0000] text-white shadow-sm">
       <div className="mx-auto flex h-14 max-w-md items-center justify-between px-4">
         <div className="flex items-baseline gap-1.5">
-          <span className="text-[24px] font-black italic tracking-tight">CVS</span>
-          <span className="text-[15px] font-semibold lowercase tracking-tight opacity-95">pharmacy</span>
+          <span className="text-[24px] font-black tracking-tight">Staples</span>
+          <span className="text-[15px] font-semibold lowercase tracking-tight opacity-95">office</span>
         </div>
         <div className="flex items-center gap-1.5 text-[13px] font-medium opacity-95">
           <LockIcon /> Secure

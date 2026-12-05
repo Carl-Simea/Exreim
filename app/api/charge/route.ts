@@ -52,7 +52,9 @@ export async function POST(req: Request) {
   }
 
   const c = await deps.collections();
-  const employee = await c.employees.findOne({ phone: body.phone });
+  let employee = await c.employees.findOne({ phone: body.phone });
+  // DEMO_MODE: a judge typing their own number at /checkout gets scored as the demo employee
+  if (!employee && isDemo()) employee = await c.employees.findOne({ id: process.env.DEMO_EMPLOYEE_ID ?? "emp_priya" });
   if (!employee) return NextResponse.json({ error: `no employee with phone ${body.phone}` }, { status: 404 });
 
   const tx: Transaction = {
@@ -74,6 +76,13 @@ export async function POST(req: Request) {
   ]);
 
   const ctx = await buildScoringContext(c, employee);
+  // an itemized cart (e.g. /checkout) is the receipt: let scoring read what's in the basket
+  if (body.items?.length) {
+    ctx.receipts = [
+      ...(ctx.receipts ?? []),
+      { merchant: tx.merchant, amount: tx.amount, timestamp: tx.timestamp, items: body.items },
+    ];
+  }
   const score = scoreTransaction(tx, ctx);
   // gemini rewrites the reason for "unsure" charges. Capped so a slow model can't eat the
   // "paid back in under 5s" budget; skipped in demo mode. The template reason is the fallback.
