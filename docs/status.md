@@ -8,6 +8,9 @@ New: agent-a only (Oasis UI private rows + unseal, Oasis ROFL scorer service/Doc
 Build passes, tsc clean, tests 156/156, zero-key e2e 9/9, HTTP loop green (checkout → unsure → Y → snacks cut →
 approve → paid $19.63 → Monk rebill → money flow 19.63 out / 19.63 back), all pages 200. Nothing newly broken.
 Still mocked: same list as below. Open risk unchanged: set `MONGODB_URI` on Vercel.
+Also: someone pushed `f4ab3f2 Fontend V1` straight to main (Flask `Backend/app.py` + `Frontend/templates/*.html`).
+Merged it into integration as-is. It's separate from the Next app and not wired to it. `vercel.json` pins
+`framework: nextjs`, so the Vercel build ignores it. Build still passes with it in.
 
 ## 2026-12-05 17:40 UTC (re-merge #1)
 
