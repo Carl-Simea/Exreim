@@ -3,7 +3,8 @@
 // Order: lookup table -> mongo cache -> You.com search (YOU_API_KEY) -> card category -> cleaned raw.
 
 import { normalizeMerchant } from "./geo";
-import { getScoringDb } from "./mongo";
+import { findSimilarMerchant, getDb, type MerchantDoc } from "../sponsors/mongodb";
+import { youConfigured, youSearch, type SearchHit } from "../sponsors/youcom";
 import type { MerchantInfo } from "./types";
 
 // How work-like each canonical category is (0..1). This is the merchant-type signal.
@@ -155,6 +156,7 @@ const TABLE: [RegExp, string, string][] = [
   [/\bFEDEX|\bUPS\b|\bUSPS|\bDHL\b/, "", "shipping"],
   [/\bT-?MOBILE|\bVERIZON|\bAT&T|\bATT\b|\bCOMCAST|\bXFINITY/, "", "telecom"],
   [/\bEVENTBRITE/, "Eventbrite", "events"],
+  [/\bCONF(ERENCE)?\b|\bSUMMIT\b|\bDEVOPSDAYS|\bEXPO\b|\bREGISTRATION|\bRE:INVENT|\bDREAMFORCE/, "", "conference"],
   // personal-ish
   [/\bNETFLIX/, "Netflix", "streaming"],
   [/\bSPOTIFY/, "Spotify", "streaming"],
@@ -240,6 +242,18 @@ export function cleanDescriptor(raw: string): string {
     .join(" ");
 }
 
+// named rows of the table, used as the in-memory vector index when Atlas isn't configured
+export const KNOWN_MERCHANTS: MerchantDoc[] = (() => {
+  const seen = new Set<string>();
+  const out: MerchantDoc[] = [];
+  for (const [, name, category] of TABLE) {
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    out.push({ name, category });
+  }
+  return out;
+})();
+
 function tableLookup(raw: string): { name: string; category: string } | null {
   const up = raw.toUpperCase();
   for (const [re, name, category] of TABLE) {
@@ -291,32 +305,8 @@ export function categorizeText(text: string): string | null {
   return bestN >= 2 ? best : null;
 }
 
-export type SearchHit = { title: string; description: string; url?: string };
+export type { SearchHit };
 export type SearchFn = (query: string) => Promise<SearchHit[]>;
-
-const YOU_URL = process.env.YOU_API_URL || "https://ydc-index.io/v1/search";
-
-// You.com web search. Handles both the v1 ({results:{web:[...]}}) and legacy ({hits:[...]}) shapes.
-export async function youSearch(query: string): Promise<SearchHit[]> {
-  const key = process.env.YOU_API_KEY;
-  if (!key) throw new Error("YOU_API_KEY not set");
-  const url = `${YOU_URL}?query=${encodeURIComponent(query)}&count=5`;
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 4000);
-  try {
-    const res = await fetch(url, { headers: { "X-API-Key": key }, signal: ctrl.signal });
-    if (!res.ok) throw new Error(`you.com ${res.status}`);
-    const json = (await res.json()) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
-    const items: any[] = json?.results?.web ?? json?.hits ?? json?.results ?? []; // eslint-disable-line @typescript-eslint/no-explicit-any
-    return items.map((h) => ({
-      title: String(h.title ?? ""),
-      description: [h.description, ...(h.snippets ?? [])].filter(Boolean).join(" "),
-      url: h.url,
-    }));
-  } finally {
-    clearTimeout(t);
-  }
-}
 
 function nameFromHits(cleaned: string, hits: SearchHit[]): string {
   const first = cleaned.split(" ")[0]?.toLowerCase();
@@ -327,9 +317,12 @@ function nameFromHits(cleaned: string, hits: SearchHit[]): string {
   return cleaned;
 }
 
+type CacheDoc = { key: string; name: string; category: string; source: MerchantInfo["source"]; updatedAt: string };
+
 /**
- * Full resolver: table -> cache (memory, then mongo `merchant_cache`) -> You.com search -> card category.
- * Never throws; worst case returns the cleaned descriptor.
+ * Full resolver, never throws:
+ * table -> cache (memory, then Mongo `merchant_cache`) -> Atlas vector match on known merchants
+ * -> You.com search -> card category -> cleaned descriptor.
  */
 export async function resolveMerchant(
   raw: string,
@@ -344,48 +337,47 @@ export async function resolveMerchant(
   const cached = memCache.get(key);
   if (cached) return { ...cached, raw, source: "cache" };
 
-  const db = opts.useDb === false ? null : await getScoringDb();
+  const db = opts.useDb === false ? null : await getDb();
   if (db) {
     try {
-      const doc = await db.collection("merchant_cache").findOne({ key });
+      const doc = await db.collection<CacheDoc>("merchant_cache").findOne({ key });
       if (doc) {
         const info: MerchantInfo = { raw, name: doc.name, category: doc.category, source: "cache" };
         memCache.set(key, info);
         return info;
       }
     } catch {
-      /* ignore cache errors */
+      /* cache miss on error */
     }
   }
 
   const fallbackCat = cardCategory(card);
   let info: MerchantInfo = { raw, name: cleaned, category: fallbackCat ?? "unknown", source: fallbackCat ? "card" : "raw" };
 
-  const search = opts.search ?? (process.env.YOU_API_KEY ? youSearch : undefined);
-  if (search) {
-    try {
-      const hits = await search(`${cleaned} ${card ?? ""}`.trim());
-      if (hits.length) {
-        const text = hits.map((h) => `${h.title} ${h.description}`).join(" ");
-        const cat = categorizeText(text);
-        info = {
-          raw,
-          name: nameFromHits(cleaned, hits),
-          // trust the search category unless the card category is specific and the search came back vague
-          category: cat ?? fallbackCat ?? "unknown",
-          source: "search",
-        };
+  const similar = opts.useDb === false ? null : await findSimilarMerchant(raw, KNOWN_MERCHANTS).catch(() => null);
+  if (similar) {
+    info = { raw, name: similar.name, category: similar.category, source: "vector" };
+  } else {
+    const search = opts.search ?? (youConfigured() ? (q: string) => youSearch(q) : undefined);
+    if (search) {
+      try {
+        const hits = await search(`${cleaned} ${card ?? ""}`.trim());
+        if (hits.length) {
+          const cat = categorizeText(hits.map((h) => `${h.title} ${h.description}`).join(" "));
+          info = { raw, name: nameFromHits(cleaned, hits), category: cat ?? fallbackCat ?? "unknown", source: "search" };
+        }
+      } catch (err) {
+        console.warn("[scoring] merchant search failed:", (err as Error).message);
       }
-    } catch (err) {
-      console.warn("[scoring] merchant search failed:", (err as Error).message);
     }
   }
 
   memCache.set(key, info);
-  if (db && info.source === "search") {
-    db.collection("merchant_cache")
-      .updateOne({ key }, { $set: { key, name: info.name, category: info.category, updatedAt: new Date().toISOString() } }, { upsert: true })
-      .catch(() => {});
+  if (db && (info.source === "search" || info.source === "vector")) {
+    void db
+      .collection<CacheDoc>("merchant_cache")
+      .updateOne({ key }, { $set: { key, name: info.name, category: info.category, source: info.source, updatedAt: new Date().toISOString() } }, { upsert: true })
+      .catch(() => undefined);
   }
   return info;
 }

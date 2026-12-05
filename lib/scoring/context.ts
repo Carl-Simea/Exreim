@@ -1,8 +1,7 @@
 // Builds a ScoringContext straight from agent A's Mongo collections
-// (employees, calendar, transactions, feedback) + scoring's own feedback memory.
-// Used by getScoreBreakdown(tx) when the dashboard only has the transaction.
-
-import { getScoringDb } from "./mongo";
+// (employees, calendar, transactions, feedback) for getScoreBreakdown(tx).
+import { z } from "zod";
+import { getDb } from "../sponsors/mongodb";
 import { resolveMerchantSync } from "./merchant";
 import type { Feedback, ScoringContext, Transaction } from "./types";
 
@@ -13,22 +12,59 @@ const EMPTY: ScoringContext = {
   feedback: [],
 };
 
+// validate what comes out of the db: other agents own these collections
+const EmployeeDoc = z.object({
+  id: z.string(),
+  office: z.object({ lat: z.number(), lng: z.number() }),
+  workHours: z.object({ start: z.number(), end: z.number(), days: z.array(z.number()).optional() }),
+  timezone: z.string().optional(),
+});
+const EventDoc = z.object({
+  title: z.string(),
+  start: z.string(),
+  end: z.string(),
+  kind: z.string().optional(),
+  location: z.object({ lat: z.number(), lng: z.number(), label: z.string().optional() }).optional(),
+});
+const TxDoc = z.object({
+  id: z.string(),
+  employeeId: z.string(),
+  merchant: z.string(),
+  category: z.string(),
+  amount: z.number(),
+  timestamp: z.string(),
+  lat: z.number(),
+  lng: z.number(),
+  status: z.string(),
+});
+const FeedbackDoc = z.object({ transactionId: z.string(), answer: z.string(), createdAt: z.string() });
+
+function parseAll<T>(schema: z.ZodType<T>, docs: unknown[]): T[] {
+  const out: T[] = [];
+  for (const d of docs) {
+    const p = schema.safeParse(d);
+    if (p.success) out.push(p.data);
+  }
+  return out;
+}
+
 export async function loadContext(employeeId: string): Promise<ScoringContext> {
-  const db = await getScoringDb();
+  const db = await getDb();
   if (!db) return EMPTY;
 
-  const [employee, events, charges, answers] = await Promise.all([
+  const [empRaw, eventsRaw, chargesRaw, answersRaw] = await Promise.all([
     db.collection("employees").findOne({ id: employeeId }),
-    db.collection("calendar").find({ employeeId }).toArray(),
+    db.collection("calendar").find({ employeeId }).limit(500).toArray(),
     db.collection("transactions").find({ employeeId }).sort({ timestamp: -1 }).limit(300).toArray(),
     db.collection("feedback").find({ employeeId }).sort({ createdAt: -1 }).limit(300).toArray(),
   ]);
-  if (!employee) return EMPTY;
+  const emp = EmployeeDoc.safeParse(empRaw);
+  if (!emp.success) return EMPTY;
 
-  const txById = new Map<string, Transaction>((charges as Transaction[]).map((t) => [t.id, t]));
-  // agent A's feedback rows carry transactionId + "work"/"personal"; map them to merchants
+  const charges = parseAll(TxDoc, chargesRaw) as Transaction[];
+  const txById = new Map(charges.map((t) => [t.id, t]));
   const feedback: Feedback[] = [];
-  for (const f of answers as { transactionId: string; answer: string; createdAt: string }[]) {
+  for (const f of parseAll(FeedbackDoc, answersRaw)) {
     const tx = txById.get(f.transactionId);
     if (!tx) continue;
     feedback.push({
@@ -36,11 +72,12 @@ export async function loadContext(employeeId: string): Promise<ScoringContext> {
       answer: f.answer,
       employeeId,
       timestamp: f.createdAt,
+      amount: tx.amount,
     });
   }
 
   return {
-    calendarEvents: (events as any[]).map((e) => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
+    calendarEvents: parseAll(EventDoc, eventsRaw).map((e) => ({
       title: e.title,
       start: e.start,
       end: e.end,
@@ -51,12 +88,12 @@ export async function loadContext(employeeId: string): Promise<ScoringContext> {
     })),
     trips: [],
     office: {
-      lat: employee.office.lat,
-      lng: employee.office.lng,
-      workHours: employee.workHours,
-      timeZone: employee.timezone,
+      lat: emp.data.office.lat,
+      lng: emp.data.office.lng,
+      workHours: emp.data.workHours,
+      timeZone: emp.data.timezone,
     },
     feedback,
-    charges: charges as Transaction[],
+    charges,
   };
 }

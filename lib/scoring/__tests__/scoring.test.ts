@@ -1,7 +1,7 @@
 // run: npx tsx --test lib/scoring/__tests__/*.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scoreTransaction, tierFor } from "../index";
+import { getScoreBreakdown, scoreTransaction, SPEC_CONFIG, tierFor } from "../index";
 import { explainTransaction } from "../explain";
 import type { ScoringContext, Transaction } from "../types";
 
@@ -10,27 +10,17 @@ const OFFICE = { lat: 37.7897, lng: -122.3942 }; // SF FiDi
 const ctx: ScoringContext = {
   office: { ...OFFICE, workHours: { start: 9, end: 18 }, timeZone: "America/Los_Angeles" },
   calendarEvents: [
-    {
-      title: "Lunch w/ Acme client",
-      start: "2026-12-02T12:00:00-08:00",
-      end: "2026-12-02T13:30:00-08:00",
-      lat: 37.7936,
-      lng: -122.3958,
-    },
+    { title: "Acme client dinner", start: "2026-12-02T19:00:00-08:00", end: "2026-12-02T21:00:00-08:00", lat: 37.7968, lng: -122.3995 },
   ],
   trips: [{ start: "2026-12-08", end: "2026-12-10", city: "New York" }],
   feedback: [
-    { merchant: "Blue Bottle Coffee", answer: "Y" },
-    { merchant: "Blue Bottle Coffee", answer: "Y" },
-    { merchant: "Whole Foods", answer: "N" },
+    { merchant: "Blue Bottle Coffee", answer: "Y", employeeId: "e1", timestamp: "2026-11-01T09:00:00Z" },
+    { merchant: "Whole Foods Market", answer: "N", employeeId: "e1", timestamp: "2026-11-01T09:00:00Z" },
   ],
-  receipts: [
-    { merchant: "Delta Air Lines", amount: 412.3, timestamp: "2026-12-08T07:10:00Z" },
-    { merchant: "Kokkari Estiatorio", amount: 86.4, timestamp: "2026-12-02T20:45:00Z" },
-  ],
+  receipts: [{ merchant: "Kokkari Estiatorio", amount: 186.4, timestamp: "2026-12-03T05:45:00Z" }],
 };
 
-const tx = (o: Partial<Transaction>): Transaction => ({
+export const tx = (o: Partial<Transaction>): Transaction => ({
   id: "t",
   employeeId: "e1",
   merchant: "X",
@@ -39,167 +29,117 @@ const tx = (o: Partial<Transaction>): Transaction => ({
   timestamp: "2026-12-02T12:00:00-08:00",
   lat: OFFICE.lat,
   lng: OFFICE.lng,
-  status: "pending",
+  status: "new",
   ...o,
 });
 
-// with the spec weights a local meal tops out below 0.8 (restaurant = 0.5 merchant score),
-// so a client lunch with calendar + office + receipt lands in "unsure" at 0.70
-test("client lunch during calendar event near office -> unsure (0.70)", () => {
-  const r = scoreTransaction(
-    tx({
-      merchant: "Kokkari Estiatorio",
-      category: "restaurant",
-      amount: 86.4,
-      timestamp: "2026-12-02T12:40:00-08:00",
-      lat: 37.7968,
-      lng: -122.3995,
-    }),
-    ctx
-  );
-  assert.equal(r.tier, "unsure");
-  assert.equal(r.score, 0.7);
-  assert.ok(r.signals.some((s) => s.includes("Acme")));
+const dinner = tx({
+  merchant: "KOKKARI ESTIATORIO",
+  category: "Restaurants",
+  amount: 186.4,
+  timestamp: "2026-12-02T19:40:00-08:00",
+  lat: 37.7972,
+  lng: -122.3999,
 });
 
-test("flight on work trip with email receipt -> work", () => {
-  const r = scoreTransaction(
-    tx({
-      merchant: "Delta Air Lines",
-      category: "airline",
-      amount: 412.3,
-      timestamp: "2026-12-08T07:00:00Z",
-      lat: 40.6413,
-      lng: -73.7781,
-    }),
-    // calendar 0.35 + trip 0.2 + airline 0.1 + receipt 0.1 + neutral feedback 0.05 = 0.80
-    { ...ctx, calendarEvents: [{ title: "Flight SFO-JFK", start: "2026-12-08T06:30:00Z", end: "2026-12-08T12:00:00Z" }] }
-  );
-  assert.equal(r.tier, "work");
+test("client dinner on calendar + receipt -> work, with a human sentence", () => {
+  const r = scoreTransaction(dinner, ctx);
+  assert.equal(r.tier, "work", `score ${r.score}`);
+  assert.match(r.explanation, /^Matched 'Acme client dinner' on your calendar, (under )?\d\.\d mi from the restaurant/);
+  assert.equal(r.reason, r.explanation);
 });
 
-test("coffee near office on a weekday, past Y answers -> personal (0.30)", () => {
+test("weekend groceries the employee marked N -> personal", () => {
   const r = scoreTransaction(
-    tx({
-      merchant: "Blue Bottle Coffee",
-      category: "coffee",
-      amount: 6.5,
-      timestamp: "2026-12-03T10:15:00-08:00",
-    }),
-    ctx
-  );
-  // office 0.15 + merchant 0.05 + feedback 0.10 = 0.30 -> personal by weights alone
-  assert.equal(r.tier, "personal");
-  assert.ok(Math.abs(r.score - 0.3) < 1e-9, `score ${r.score}`);
-});
-
-test("hotel during NY trip, no event or receipt -> unsure", () => {
-  const r = scoreTransaction(
-    tx({
-      merchant: "The Hoxton Williamsburg",
-      category: "hotel",
-      amount: 289,
-      timestamp: "2026-12-09T23:00:00-05:00",
-      lat: 40.7214,
-      lng: -73.9574,
-    }),
-    { ...ctx, receipts: [{ merchant: "Hoxton" }] }
-  );
-  // trip 0.2 + hotel 0.1 + neutral feedback 0.05 + receipt (merchant only) 0.05 = 0.40
-  assert.equal(r.tier, "unsure");
-  assert.match(r.reason, /Was this for work\?/);
-});
-
-test("weekend groceries, marked N before -> personal", () => {
-  const r = scoreTransaction(
-    tx({
-      merchant: "Whole Foods Market",
-      category: "groceries",
-      amount: 143.22,
-      timestamp: "2026-12-06T11:00:00-08:00",
-      lat: 37.7811,
-      lng: -122.4625,
-    }),
+    tx({ merchant: "WHOLEFDS SFO 10234", category: "Grocery Stores", amount: 143.22, timestamp: "2026-12-06T11:00:00-08:00", lat: 37.7811, lng: -122.4625 }),
     ctx
   );
   assert.equal(r.tier, "personal");
-  assert.equal(r.score, 0);
+  assert.equal(r.merchant.name, "Whole Foods Market");
+  assert.match(r.explanation, /groceries is usually personal/);
 });
 
-test("tier boundaries", () => {
-  assert.equal(tierFor(0.8), "work");
-  assert.equal(tierFor(0.799), "unsure");
-  assert.equal(tierFor(0.4), "unsure");
-  assert.equal(tierFor(0.399), "personal");
-});
-
-test("score is a 0-1 weighted sum, max 1", () => {
+test("hotel inside an explicit trip, nothing else -> not personal", () => {
   const r = scoreTransaction(
-    tx({
-      merchant: "Delta Air Lines",
-      category: "airline",
-      amount: 412.3,
-      timestamp: "2026-12-08T10:00:00-08:00",
-    }),
-    {
-      ...ctx,
-      office: { ...ctx.office, workHours: { start: 0, end: 24, days: [0, 1, 2, 3, 4, 5, 6] } },
-      calendarEvents: [{ title: "Offsite", start: "2026-12-08T09:00:00-08:00", end: "2026-12-08T17:00:00-08:00" }],
-      feedback: [{ merchant: "Delta", answer: "yes" }],
-    }
+    tx({ merchant: "HOXTON WILLIAMSBURG", category: "Lodging", amount: 289, timestamp: "2026-12-09T23:00:00-05:00", lat: 40.7214, lng: -73.9574 }),
+    ctx
   );
-  assert.equal(r.score, 1);
+  assert.notEqual(r.tier, "personal");
+  const office = r.bars.find((b) => b.key === "office")!;
+  assert.equal(office.applicable, false, "office signal is dropped while traveling");
 });
 
-// explain.ts
-const unsureTx = tx({
-  merchant: "The Hoxton Williamsburg",
-  category: "hotel",
-  amount: 289,
-  timestamp: "2026-12-09T23:00:00-05:00",
-  lat: 40.7214,
-  lng: -73.9574,
+test("score stays within 0..1 and bars add up to it", () => {
+  const r = scoreTransaction(dinner, ctx);
+  assert.ok(r.score >= 0 && r.score <= 1);
+  const live = r.bars.filter((b) => b.applicable);
+  const sum = live.reduce((s, b) => s + b.contribution, 0) / live.reduce((s, b) => s + b.weight, 0);
+  assert.ok(Math.abs(sum - r.score) < 0.01, `${sum} vs ${r.score}`);
 });
-const unsureCtx = { ...ctx, receipts: [{ merchant: "Hoxton" }] };
 
-test("explain uses gemini line for unsure", async () => {
-  const r = scoreTransaction(unsureTx, unsureCtx);
-  const out = await explainTransaction(unsureTx, r, {
-    generate: async () => '"Hotel during your NYC trip, but no matching meeting or full receipt."\n\nextra',
-  });
+test("tier boundaries follow the config", () => {
+  assert.equal(tierFor(SPEC_CONFIG.workThreshold, SPEC_CONFIG), "work");
+  assert.equal(tierFor(SPEC_CONFIG.workThreshold - 0.001, SPEC_CONFIG), "unsure");
+  assert.equal(tierFor(SPEC_CONFIG.unsureThreshold, SPEC_CONFIG), "unsure");
+  assert.equal(tierFor(SPEC_CONFIG.unsureThreshold - 0.001, SPEC_CONFIG), "personal");
+});
+
+test("scoring is fast without the llm (<200ms, typically ~1ms)", () => {
+  const start = performance.now();
+  for (let i = 0; i < 50; i++) scoreTransaction(dinner, ctx);
+  const per = (performance.now() - start) / 50;
+  assert.ok(per < 200, `${per}ms`);
+});
+
+test("getScoreBreakdown returns one bar per signal", async () => {
+  const b = await getScoreBreakdown(dinner, ctx);
+  assert.deepEqual(
+    b.bars.map((x) => x.key),
+    ["calendar", "trip", "office", "merchantType", "feedback", "receipt"]
+  );
+  assert.equal(b.tier, "work");
+  assert.ok(b.bars.every((x) => x.label && x.value >= 0 && x.value <= 1));
+});
+
+// explain.ts (gemini) with an injected model
+const unsure = tx({ merchant: "SQ *LUCKY DUMPLING HS", category: "Restaurants", amount: 24, timestamp: "2026-12-03T12:30:00-08:00" });
+
+// explain only cares about the tier, so pin it rather than depend on tuned thresholds
+const unsureResult = () => ({ ...scoreTransaction(unsure, ctx), tier: "unsure" as const });
+
+test("explain: gemini line is used for unsure", async () => {
+  const r = unsureResult();
+  const out = await explainTransaction(unsure, r, { generate: async () => '{"reason":"Lunch near the office on a workday, but no meeting on your calendar."}' });
   assert.equal(out.source, "gemini");
-  assert.equal(out.reason, "Hotel during your NYC trip, but no matching meeting or full receipt.");
+  assert.equal(out.reason, "Lunch near the office on a workday, but no meeting on your calendar.");
 });
 
-test("explain falls back to template when gemini throws", async () => {
-  const r = scoreTransaction(unsureTx, unsureCtx);
-  const out = await explainTransaction(unsureTx, r, {
-    generate: async () => {
-      throw new Error("429");
-    },
-  });
+test("explain: malformed llm output falls back to the template", async () => {
+  const r = unsureResult();
+  const out = await explainTransaction(unsure, r, { generate: async () => "sure! here's a reason" });
   assert.equal(out.source, "template");
   assert.equal(out.reason, r.reason);
 });
 
-test("explain falls back on timeout", async () => {
-  const r = scoreTransaction(unsureTx, unsureCtx);
-  const out = await explainTransaction(unsureTx, r, {
-    generate: () => new Promise((res) => setTimeout(() => res("too late"), 200)),
-    timeoutMs: 20,
-  });
-  assert.equal(out.source, "template");
+test("explain: errors and timeouts fall back", async () => {
+  const r = unsureResult();
+  const a = await explainTransaction(unsure, r, { generate: async () => { throw new Error("429"); }, retries: 0 });
+  const b = await explainTransaction(unsure, r, { generate: () => new Promise((res) => setTimeout(() => res("{}"), 200)), timeoutMs: 20, retries: 0 });
+  assert.equal(a.source, "template");
+  assert.equal(b.source, "template");
 });
 
-test("explain skips gemini for work/personal", async () => {
+test("explain: mock gemini (no key) still returns a validated line", async () => {
+  delete process.env.GEMINI_API_KEY;
+  const out = await explainTransaction(unsure, unsureResult());
+  assert.equal(out.source, "mock");
+  assert.equal(out.poweredBy, undefined, "no badge for mock output");
+  assert.ok(out.reason.length > 8);
+});
+
+test("explain: never calls the llm for work/personal", async () => {
   let called = false;
-  const r = scoreTransaction(tx({ category: "groceries", timestamp: "2026-12-06T11:00:00-08:00" }), ctx);
-  const out = await explainTransaction(tx({}), r, {
-    generate: async () => {
-      called = true;
-      return "nope";
-    },
-  });
+  const r = scoreTransaction(dinner, ctx);
+  await explainTransaction(dinner, r, { generate: async () => { called = true; return "{}"; } });
   assert.equal(called, false);
-  assert.equal(out.source, "template");
 });

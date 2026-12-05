@@ -85,8 +85,17 @@ export function inferTrips(ctx: ScoringContext): Trip[] {
     if (!events.length && !hotels.length && !(cl.anchors.length >= 3 && spanDays >= 1)) continue;
 
     // pad the window: arrive the day before the first meeting, leave the day after
-    const start = cl.start - DAY;
+    let start = cl.start - DAY;
     let end = cl.end + DAY;
+    // stretch to cover "Flight UA 1532 SFO -> EWR" style events right around it (+3h for the airport ride)
+    for (const ev of ctx.calendarEvents ?? []) {
+      if (!TRAVEL_TITLE.test(ev.title) && ev.kind !== "travel") continue;
+      const es = new Date(ev.start).getTime();
+      const ee = new Date(ev.end).getTime();
+      if (es > end + DAY || ee < start - DAY) continue;
+      start = Math.min(start, es - 3 * 60 * 60 * 1000);
+      end = Math.max(end, ee + 3 * 60 * 60 * 1000);
+    }
     // hotels are often charged at checkout, which is the end of the trip
     if (hotels.length) end = Math.max(end, Math.max(...hotels.map((h) => h.t)) + DAY / 2);
 

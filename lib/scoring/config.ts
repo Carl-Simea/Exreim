@@ -1,4 +1,6 @@
+import { z } from "zod";
 import { SPEC_WEIGHTS } from "./signals";
+import tuned from "./tuned.json";
 import type { ScoringConfig } from "./types";
 
 // Untuned phase 1 values, kept so the eval can show before/after.
@@ -12,5 +14,17 @@ export const SPEC_CONFIG: ScoringConfig = {
   halfLifeDays: 60,
 };
 
-// Tuned by scripts/eval/tune.ts. See docs/agent-b.md.
-export const DEFAULT_CONFIG: ScoringConfig = { ...SPEC_CONFIG, weights: { ...SPEC_CONFIG.weights } };
+const unit = z.number().min(0).max(1);
+const ConfigSchema = z.object({
+  weights: z.object({ calendar: unit, trip: unit, office: unit, merchantType: unit, feedback: unit, receipt: unit }),
+  workThreshold: unit,
+  unsureThreshold: unit,
+  unconfirmedTripValue: unit,
+  neutralFeedback: unit,
+  learnAfter: z.number().int().min(1),
+  halfLifeDays: z.number().positive(),
+});
+
+// Tuned by scripts/eval/tune.ts --write (3-fold CV, see docs/agent-b.md). Falls back to spec if the file is bad.
+const parsed = ConfigSchema.safeParse(tuned);
+export const DEFAULT_CONFIG: ScoringConfig = parsed.success ? parsed.data : SPEC_CONFIG;

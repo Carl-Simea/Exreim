@@ -67,6 +67,7 @@ export function explainScore(tx: Transaction, tier: Tier, breakdown: SignalResul
   }
   if (tier === "personal") {
     const reasons = con.slice(0, 2).map((s) => s.detail!);
+    if (pro[0]) return `${cap(pro[0].detail!)}, but ${reasons[0] ?? "nothing else points to work"}, so ${amt} looks personal.`;
     if (!reasons.length) return `No work signals for ${amt}.`;
     return `No work signals for ${amt}: ${reasons.join(", and ")}.`;
   }
@@ -84,7 +85,8 @@ export function toBars(breakdown: SignalResult[]): BreakdownBar[] {
     weight: s.weight,
     value: Math.round(s.value * 100) / 100,
     contribution: Math.round(s.value * s.weight * 1000) / 1000,
-    note: s.detail ?? s.note,
+    note: s.applicable === false ? "not counted (away from the office)" : s.detail ?? s.note,
+    applicable: s.applicable !== false,
   }));
 }
 
@@ -101,7 +103,10 @@ export function scoreTransaction(tx: Transaction, context: ScoringContext, opts:
   const trips = [...(ctx.trips ?? []), ...inferTrips(ctx)];
   const breakdown = allSignals(tx, ctx, m, cfg, trips);
 
-  let score = breakdown.reduce((sum, s) => sum + s.value * s.weight, 0);
+  // weighted average over the signals that apply (office drops out while traveling)
+  const live = breakdown.filter((s) => s.applicable !== false);
+  const totalW = live.reduce((sum, s) => sum + s.weight, 0) || 1;
+  let score = live.reduce((sum, s) => sum + s.value * s.weight, 0) / totalW;
   const learned = breakdown.find((s) => s.key === "feedback")?.learned;
   // learning override: N consistent answers for this employee + merchant decide the tier
   if (learned === "work") score = Math.max(score, cfg.workThreshold);

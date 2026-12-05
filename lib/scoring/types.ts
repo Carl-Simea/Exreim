@@ -40,6 +40,7 @@ export type Feedback = {
   answer: string; // "Y" | "N" (also accepts yes/no/work/personal)
   employeeId?: string; // when set, only counts for that employee's charges
   timestamp?: string; // ISO, used for recency weighting
+  amount?: number; // what the answered charge cost; makes learning amount-aware
 };
 
 export type EmailReceipt = {
@@ -64,7 +65,7 @@ export type MerchantInfo = {
   raw: string;
   name: string; // cleaned, e.g. "Blue Bottle Coffee"
   category: string; // canonical, e.g. "coffee"
-  source: "table" | "card" | "search" | "cache" | "raw";
+  source: "table" | "vector" | "search" | "cache" | "card" | "raw";
 };
 
 export type SignalKey = "calendar" | "trip" | "office" | "merchantType" | "feedback" | "receipt";
@@ -76,6 +77,7 @@ export type SignalResult = {
   note?: string; // short evidence, e.g. `during "Acme dinner"`
   detail?: string; // longer phrase used in the explanation sentence
   learned?: "work" | "personal"; // feedback signal: 3+ consistent answers
+  applicable?: boolean; // false = left out of the score (e.g. office signal while traveling)
 };
 
 export type Weights = Record<SignalKey, number>;
@@ -98,6 +100,7 @@ export type BreakdownBar = {
   value: number; // 0..1 how strongly it fired
   contribution: number; // weight * value
   note?: string;
+  applicable: boolean;
 };
 
 export type ScoreResult = {

@@ -3,7 +3,9 @@
 // The scoring math (recency weighting + learned override) is backend-independent: feedbackStats().
 
 import { merchantsMatch } from "./geo";
-import { getScoringDb } from "./mongo";
+import { resolveMerchantSync } from "./merchant";
+import { cogneeRecall, cogneeRemember } from "../sponsors/cognee";
+import { getDb } from "../sponsors/mongodb";
 import type { Feedback } from "./types";
 
 export type FeedbackEvent = {
@@ -12,6 +14,7 @@ export type FeedbackEvent = {
   answer: "Y" | "N";
   timestamp: string; // ISO
   transactionId?: string;
+  amount?: number;
 };
 
 export interface FeedbackMemory {
@@ -37,6 +40,8 @@ export type FeedbackStats = {
   no: number;
   value: number | null; // recency-weighted share of Y answers, null = no history
   learned?: "work" | "personal"; // 3+ consistent answers, latest agrees
+  // would be learned "work", but this charge is far smaller than anything approved there (solo latte vs team round)
+  amountMismatch?: { approvedMin: number };
 };
 
 /**
@@ -47,7 +52,7 @@ export type FeedbackStats = {
 export function feedbackStats(
   feedback: Feedback[],
   merchant: string,
-  opts: { employeeId?: string; now?: string; halfLifeDays?: number; learnAfter?: number; aliases?: string[] } = {}
+  opts: { employeeId?: string; now?: string; halfLifeDays?: number; learnAfter?: number; aliases?: string[]; amount?: number } = {}
 ): FeedbackStats {
   const now = opts.now ? new Date(opts.now).getTime() : Date.now();
   const half = opts.halfLifeDays ?? 60;
@@ -58,8 +63,8 @@ export function feedbackStats(
     .filter((f) => !opts.employeeId || !f.employeeId || f.employeeId === opts.employeeId)
     .filter((f) => names.some((n) => merchantsMatch(f.merchant, n)))
     .filter((f) => !f.timestamp || new Date(f.timestamp).getTime() <= now)
-    .map((f) => ({ a: normalizeAnswer(f.answer), t: f.timestamp ? new Date(f.timestamp).getTime() : now }))
-    .filter((r): r is { a: "Y" | "N"; t: number } => r.a !== null)
+    .map((f) => ({ a: normalizeAnswer(f.answer), t: f.timestamp ? new Date(f.timestamp).getTime() : now, amount: f.amount }))
+    .filter((r): r is { a: "Y" | "N"; t: number; amount: number | undefined } => r.a !== null)
     .sort((x, y) => x.t - y.t);
 
   if (!rows.length) return { yes: 0, no: 0, value: null };
@@ -78,13 +83,19 @@ export function feedbackStats(
   const last = rows[rows.length - 1].a;
 
   let learned: FeedbackStats["learned"];
-  if (yes >= learnAfter && last === "Y" && value >= 0.75) learned = "work";
-  else if (no >= learnAfter && last === "N" && value <= 0.25) learned = "personal";
-  return { yes, no, value, learned };
+  let amountMismatch: FeedbackStats["amountMismatch"];
+  if (yes >= learnAfter && last === "Y" && value >= 0.75) {
+    // only auto-approve charges that look like the approved ones: under half the smallest approved amount doesn't count
+    const approved = rows.filter((r) => r.a === "Y" && typeof r.amount === "number").map((r) => r.amount as number);
+    const approvedMin = approved.length ? Math.min(...approved) : 0;
+    if (opts.amount != null && approved.length > 0 && opts.amount < approvedMin * 0.5) amountMismatch = { approvedMin };
+    else learned = "work";
+  } else if (no >= learnAfter && last === "N" && value <= 0.25) learned = "personal";
+  return { yes, no, value, learned, amountMismatch };
 }
 
 export function toFeedback(events: FeedbackEvent[]): Feedback[] {
-  return events.map((e) => ({ merchant: e.merchant, answer: e.answer, employeeId: e.employeeId, timestamp: e.timestamp }));
+  return events.map((e) => ({ merchant: e.merchant, answer: e.answer, employeeId: e.employeeId, timestamp: e.timestamp, amount: e.amount }));
 }
 
 // ---------- backends ----------
@@ -103,107 +114,41 @@ export class InMemoryFeedbackMemory implements FeedbackMemory {
 export class MongoFeedbackMemory implements FeedbackMemory {
   readonly backend = "mongo" as const;
   async record(ev: FeedbackEvent) {
-    const db = await getScoringDb();
+    const db = await getDb();
     if (!db) throw new Error("mongo unavailable");
-    await db.collection("merchant_feedback").insertOne({ ...ev });
+    await db.collection<FeedbackEvent>("merchant_feedback").insertOne({ ...ev });
   }
-  async history(employeeId: string) {
-    const db = await getScoringDb();
+  async history(employeeId: string): Promise<FeedbackEvent[]> {
+    const db = await getDb();
     if (!db) return [];
-    const docs = await db
-      .collection("merchant_feedback")
+    return db
+      .collection<FeedbackEvent>("merchant_feedback")
       .find({ employeeId }, { projection: { _id: 0 } })
       .sort({ timestamp: -1 })
       .limit(500)
       .toArray();
-    return docs as FeedbackEvent[];
   }
 }
 
-/**
- * Cognee: each answer is added as a small text record to a per-employee dataset, then cognified,
- * so the agent's memory graph knows "Nyla expenses Blue Bottle for team coffee".
- * Exact counts for scoring come from searching those records back (parsed JSON lines),
- * merged with what this process wrote, since graph search is fuzzy.
- */
 export class CogneeFeedbackMemory implements FeedbackMemory {
   readonly backend = "cognee" as const;
-  private local = new InMemoryFeedbackMemory();
-  private base = (process.env.COGNEE_API_URL || "https://api.cognee.ai").replace(/\/$/, "");
-
-  private headers(json = true): Record<string, string> {
-    const h: Record<string, string> = { "X-Api-Key": process.env.COGNEE_API_KEY ?? "" };
-    if (json) h["Content-Type"] = "application/json";
-    return h;
-  }
-
-  private dataset(employeeId: string) {
-    return `reimburse_feedback_${employeeId.replace(/[^a-zA-Z0-9_]/g, "_")}`;
-  }
-
   async record(ev: FeedbackEvent) {
-    await this.local.record(ev);
-    const line = `FEEDBACK ${JSON.stringify(ev)} | employee ${ev.employeeId} marked a charge at ${ev.merchant} as ${ev.answer === "Y" ? "work" : "personal"}`;
-    const form = new FormData();
-    form.append("data", new Blob([line], { type: "text/plain" }), `${ev.transactionId ?? Date.now()}.txt`);
-    form.append("datasetName", this.dataset(ev.employeeId));
-    const res = await fetch(`${this.base}/api/v1/add`, { method: "POST", headers: this.headers(false), body: form });
-    if (!res.ok) throw new Error(`cognee add ${res.status}`);
-    // cognify in the background, don't block the SMS reply on graph building
-    fetch(`${this.base}/api/v1/cognify`, {
-      method: "POST",
-      headers: this.headers(),
-      body: JSON.stringify({ datasets: [this.dataset(ev.employeeId)] }),
-    }).catch(() => {});
+    await cogneeRemember(ev);
   }
-
-  async history(employeeId: string) {
-    const mine = await this.local.history(employeeId);
-    let remote: FeedbackEvent[] = [];
-    try {
-      const res = await fetch(`${this.base}/api/v1/search`, {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify({ searchType: "CHUNKS", query: `FEEDBACK employee ${employeeId}`, datasets: [this.dataset(employeeId)], topK: 200 }),
-      });
-      if (res.ok) remote = parseFeedbackLines(JSON.stringify(await res.json()), employeeId);
-    } catch {
-      /* fall back to local */
-    }
-    const seen = new Set<string>();
-    return [...remote, ...mine].filter((e) => {
-      const k = `${e.transactionId ?? ""}|${e.merchant}|${e.timestamp}`;
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
+  async history(employeeId: string): Promise<FeedbackEvent[]> {
+    return cogneeRecall(employeeId);
   }
 }
 
-export function parseFeedbackLines(text: string, employeeId: string): FeedbackEvent[] {
-  const out: FeedbackEvent[] = [];
-  const re = /FEEDBACK (\{.*?\})/g;
-  const unescaped = text.replace(/\\"/g, '"');
-  for (const m of unescaped.matchAll(re)) {
-    try {
-      const ev = JSON.parse(m[1]) as FeedbackEvent;
-      if (ev.employeeId === employeeId && ev.merchant && (ev.answer === "Y" || ev.answer === "N")) out.push(ev);
-    } catch {
-      /* skip */
-    }
-  }
-  return out;
-}
-
-/** Wraps a backend so a failing remote never breaks scoring: falls back to in-process. */
+/** Never lets a remote backend break scoring: writes are mirrored in-process, reads fall back. */
 class SafeMemory implements FeedbackMemory {
-  private fallback = new InMemoryFeedbackMemory();
+  private local = new InMemoryFeedbackMemory();
   constructor(private inner: FeedbackMemory) {}
   get backend() {
     return this.inner.backend;
   }
   async record(ev: FeedbackEvent) {
-    await this.fallback.record(ev);
+    await this.local.record(ev);
     try {
       await this.inner.record(ev);
     } catch (err) {
@@ -211,14 +156,16 @@ class SafeMemory implements FeedbackMemory {
     }
   }
   async history(employeeId: string) {
+    const local = await this.local.history(employeeId);
+    let remote: FeedbackEvent[] = [];
     try {
-      const rows = await this.inner.history(employeeId);
-      const local = await this.fallback.history(employeeId);
-      const keys = new Set(rows.map((r) => `${r.transactionId}|${r.timestamp}`));
-      return [...rows, ...local.filter((r) => !keys.has(`${r.transactionId}|${r.timestamp}`))];
-    } catch {
-      return this.fallback.history(employeeId);
+      remote = await this.inner.history(employeeId);
+    } catch (err) {
+      console.warn(`[scoring] ${this.inner.backend} memory read failed:`, (err as Error).message);
     }
+    const key = (e: FeedbackEvent) => `${e.transactionId ?? ""}|${e.merchant}|${e.timestamp}`;
+    const seen = new Set(remote.map(key));
+    return [...remote, ...local.filter((e) => !seen.has(key(e)))];
   }
 }
 
@@ -236,9 +183,23 @@ export function getMemory(): FeedbackMemory {
   return g._scoringMemory;
 }
 
-/** Call this when an employee answers the Y/N text. merchant can be the raw descriptor or clean name. */
-export async function recordFeedback(ev: Omit<FeedbackEvent, "answer" | "timestamp"> & { answer: string; timestamp?: string }) {
+/** Call when an employee answers the Y/N text. merchant may be the raw descriptor; it's canonicalized. */
+export async function recordFeedback(ev: {
+  employeeId: string;
+  merchant: string;
+  answer: string;
+  timestamp?: string;
+  transactionId?: string;
+  amount?: number;
+}): Promise<FeedbackEvent> {
   const answer = normalizeAnswer(ev.answer);
   if (!answer) throw new Error(`unrecognized answer "${ev.answer}"`);
-  await getMemory().record({ ...ev, answer, timestamp: ev.timestamp ?? new Date().toISOString() });
+  const row: FeedbackEvent = {
+    ...ev,
+    merchant: resolveMerchantSync(ev.merchant).name,
+    answer,
+    timestamp: ev.timestamp ?? new Date().toISOString(),
+  };
+  await getMemory().record(row);
+  return row;
 }

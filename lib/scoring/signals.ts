@@ -1,7 +1,7 @@
 import { distanceKm, formatClock, formatMiles, localTime, merchantsMatch } from "./geo";
 import { categoryWorkScore, cleanDescriptor } from "./merchant";
 import { feedbackStats } from "./memory";
-import { describeTrip, inferTrips, matchTrip } from "./trips";
+import { AWAY_KM, describeTrip, inferTrips, matchTrip } from "./trips";
 import type { MerchantInfo, ScoringConfig, ScoringContext, SignalResult, Transaction, Trip } from "./types";
 
 const HOUR = 60 * 60 * 1000;
@@ -17,6 +17,8 @@ export const SPEC_WEIGHTS = {
   receipt: 0.1,
 } as const;
 
+const TRAVEL_EVENT = /\b(flight|fly|train to|amtrak)\b|\b[A-Z]{2} ?\d{2,4}\b.*->/i;
+const GROUND = new Set(["rideshare", "taxi", "parking", "transit"]);
 const MEAL_OR_CLIENT = /\b(lunch|dinner|breakfast|brunch|coffee|drinks|happy hour|client|customer|prospect|offsite|conference|summit|team)\b/i;
 
 function rangeMs(start: string, end: string): [number, number] {
@@ -35,7 +37,11 @@ export function calendarSignal(tx: Transaction, ctx: ScoringContext, m: Merchant
   let best: SignalResult = { key: "calendar", value: 0, weight: cfg.weights.calendar };
   for (const ev of ctx.calendarEvents ?? []) {
     const [s, e] = rangeMs(ev.start, ev.end);
-    if (t < s - HOUR || t > e + HOUR) continue;
+    const isFlight = TRAVEL_EVENT.test(ev.title);
+    const ground = GROUND.has(m.category);
+    if (isFlight && !ground && m.category !== "airline") continue; // a flight block doesn't explain a sandwich
+    const before = isFlight && ground ? 3 * HOUR : HOUR;
+    if (t < s - before || t > e + HOUR) continue;
     let v: number;
     let detail: string;
     if (ev.lat != null && ev.lng != null) {
@@ -50,6 +56,9 @@ export function calendarSignal(tx: Transaction, ctx: ScoringContext, m: Merchant
         v = 0.2;
         detail = `'${ev.title}' was on your calendar but ${formatMiles(km)} away`;
       }
+    } else if (isFlight) {
+      v = 0.9;
+      detail = m.category === "airline" ? `matched '${ev.title}' on your calendar` : `ride to catch '${ev.title}' on your calendar`;
     } else if (MEAL_OR_CLIENT.test(ev.title)) {
       v = 0.8;
       detail = `matched '${ev.title}' on your calendar`;
@@ -85,6 +94,9 @@ export function officeSignal(tx: Transaction, ctx: ScoringContext, cfg: ScoringC
   const o = ctx.office;
   const w = cfg.weights.office;
   if (!o) return { key: "office", value: 0, weight: w };
+  const awayKm = distanceKm(tx.lat, tx.lng, o.lat, o.lng);
+  // out of town: being away from the office says nothing, so drop this signal from the score
+  if (awayKm >= AWAY_KM) return { key: "office", value: 0, weight: w, applicable: false, note: undefined };
   const { hour, day } = localTime(tx.timestamp, o.timeZone);
   const days = o.workHours.days ?? [1, 2, 3, 4, 5];
   const clock = formatClock(tx.timestamp, o.timeZone);
@@ -124,6 +136,7 @@ export function feedbackSignal(tx: Transaction, ctx: ScoringContext, m: Merchant
     halfLifeDays: cfg.halfLifeDays,
     learnAfter: cfg.learnAfter,
     aliases: [cleanDescriptor(tx.merchant), tx.merchant],
+    amount: tx.amount,
   });
   const w = cfg.weights.feedback;
   if (st.value === null) return { key: "feedback", value: cfg.neutralFeedback, weight: w };
@@ -134,6 +147,11 @@ export function feedbackSignal(tx: Transaction, ctx: ScoringContext, m: Merchant
       : st.no && !st.yes
         ? `you've marked ${m.name} as personal ${st.no === 1 ? "once" : `${st.no} times`} before`
         : `you've marked ${m.name} as work ${st.yes} of ${n} times`;
+  if (st.amountMismatch) {
+    // Y history was for bigger charges (team rounds); a solo-sized one gets no boost from it
+    const d = `you usually expense ${m.name} for bigger orders ($${st.amountMismatch.approvedMin.toFixed(2)}+), this one is $${tx.amount.toFixed(2)}`;
+    return { key: "feedback", value: cfg.neutralFeedback, weight: w, note: d, detail: d };
+  }
   return { key: "feedback", value: st.value, weight: w, note: detail, detail, learned: st.learned };
 }
 
