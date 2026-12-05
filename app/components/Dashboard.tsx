@@ -9,6 +9,7 @@ import { prepareSimulation, resetDemo } from "../actions";
 import { Card, Ticker } from "./ui";
 import { Approvals, EmployeeView, LiveFeed } from "./views";
 import MoneyFlowPanel from "./MoneyFlowPanel";
+import ClientGraphPanel from "./ClientGraphPanel";
 
 export type Tab = "feed" | "approvals" | "employee";
 
@@ -278,6 +279,7 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
             <div className="space-y-4">
               {data.moneyFlow && <MoneyFlowPanel initial={data.moneyFlow} pollMs={0} />}
               <LiveFeed feed={data.feed} />
+              <ClientGraphPanel />
             </div>
           )}
           {tab === "approvals" && <Approvals items={data.approvals} />}

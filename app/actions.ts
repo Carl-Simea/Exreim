@@ -7,6 +7,9 @@ import { seedDatabase } from "@/lib/seed";
 import { buildSimulation, type SimCharge } from "@/lib/simulate";
 import { approvePayout, rejectPayout, type ApprovalResult } from "@/lib/payout/approve";
 import { handleReply, type ReplyResult } from "@/lib/notify/reply";
+import type { MerchantSourceCard } from "@/lib/scoring/cards";
+import { getClientGraphData, getMerchantCard, getScoreBreakdown, type ClientGraphData } from "@/lib/scoring/dashboard";
+import type { ScoreBreakdown } from "@/lib/scoring";
 
 const TxId = z.string().min(1).max(100);
 const Answer = z.enum(["work", "personal"]);
@@ -90,6 +93,40 @@ export async function prepareSimulation(): Promise<{ ok: true; charges: SimCharg
     await c.receipts.deleteMany({ subject: { $in: subjects } });
     if (sim.receipts.length) await c.receipts.insertMany(sim.receipts.map((r) => ({ ...r })));
     return { ok: true, charges: sim.charges };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export type ChargeExplanation =
+  | { ok: true; breakdown: ScoreBreakdown; card: MerchantSourceCard | null }
+  | ActionError;
+
+/** Per-signal bars (agent B's scorer) + merchant source card (You.com / Atlas vector) for one charge. */
+export async function explainCharge(transactionId: string): Promise<ChargeExplanation> {
+  const id = TxId.safeParse(transactionId);
+  if (!id.success) return { ok: false, error: "bad transaction id" };
+  try {
+    const c = await collections();
+    const tx = await c.transactions.findOne({ id: id.data }, { projection: { _id: 0 } });
+    if (!tx) return { ok: false, error: "charge not found" };
+    const [breakdown, card] = await Promise.all([
+      getScoreBreakdown(tx),
+      getMerchantCard(tx).catch((e: unknown) => {
+        console.warn("[explain] merchant card skipped:", (e as Error).message);
+        return null;
+      }),
+    ]);
+    return { ok: true, breakdown, card };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Employee <-> client <-> merchant graph (agent B, Cognee). Cached 60s server-side. */
+export async function loadClientGraph(): Promise<{ ok: true; data: ClientGraphData } | ActionError> {
+  try {
+    return { ok: true, data: await getClientGraphData({ days: 60 }) };
   } catch (e) {
     return fail(e);
   }

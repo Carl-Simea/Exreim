@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import type { ApprovalItem, EmployeeDetail, EmployeeSummary, FeedItem } from "@/lib/dashboard";
 import { clockTime, usd } from "@/lib/format";
 import { answerQuestion, approveCharge, rejectCharge } from "../actions";
+import { ChargeDetail } from "./ChargeDetail";
 import { Card, Empty, PoweredBy, StatusText, TierTag, TimeAgo, Ticker } from "./ui";
 
 const rowMotion = {
@@ -65,6 +66,19 @@ function ChargeRow({ r, showName = true }: { r: FeedItem; showName?: boolean }) 
   );
 }
 
+/** Feed row: tap to see why (per-signal bars + where the merchant name came from). */
+function ExpandableRow({ r }: { r: FeedItem }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`transition-colors ${open ? "bg-white/[0.02]" : "hover:bg-white/[0.015]"}`}>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="block w-full text-left">
+        <ChargeRow r={r} />
+      </button>
+      <ChargeDetail id={r.id} open={open} />
+    </div>
+  );
+}
+
 export function LiveFeed({ feed }: { feed: FeedItem[] }) {
   return (
     <Card className="overflow-hidden">
@@ -82,7 +96,7 @@ export function LiveFeed({ feed }: { feed: FeedItem[] }) {
           <AnimatePresence initial={false}>
             {feed.map((r) => (
               <motion.li key={r.id} {...rowMotion}>
-                <ChargeRow r={r} />
+                <ExpandableRow r={r} />
               </motion.li>
             ))}
           </AnimatePresence>
