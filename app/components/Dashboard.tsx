@@ -306,7 +306,7 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
       </nav>
 
       <main className="mx-auto max-w-5xl px-5 pb-24">
-        <h1 className="sr-only">Instant Reimbursement</h1>
+        <h1 className="sr-only">Exreim</h1>
         <div className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
           <div role="tablist" className="inline-flex self-start rounded-full bg-zinc-900 p-1">
             {tabs.map((t) => (

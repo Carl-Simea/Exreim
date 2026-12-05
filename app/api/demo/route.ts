@@ -6,8 +6,7 @@
 //   GET  ?tx=<id>&phone=<e164>                    everything the stage shows for one charge
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb } from "@/lib/db";
-import { seedDatabase } from "@/lib/seed";
+import { resetDemoData } from "@/lib/demo-reset";
 import { deps } from "@/lib/payout/deps";
 import { isDemo } from "@/lib/payout/demo";
 import { handleReply } from "@/lib/notify/reply";
@@ -66,11 +65,7 @@ export async function POST(req: Request) {
   const b = parsed.data;
 
   if (b.action === "reset") {
-    const db = await getDb();
-    const keep = new Set(["policy", "marketPriceCache", "perDiemCache"]);
-    const cols = (await db.listCollections({}, { nameOnly: true }).toArray()) as { name: string }[];
-    await Promise.all(cols.filter((c) => !keep.has(c.name) && !c.name.startsWith("system.")).map((c) => db.collection(c.name).deleteMany({})));
-    const seeded = await seedDatabase(db);
+    const seeded = await resetDemoData();
     return NextResponse.json({ ok: true, seeded });
   }
 

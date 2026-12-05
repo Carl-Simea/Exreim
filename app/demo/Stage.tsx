@@ -1,429 +1,297 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
-import ReceiptBoxes from "@/app/components/ReceiptBoxes";
+import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { PoweredBy } from "@/app/components/ui";
+import { usd } from "@/lib/format";
+import type { DemoEvent, Signal } from "./_lib/events";
 
-type Bar = { key: string; label: string; weight: number; value: number; contribution: number; note?: string; applicable: boolean };
-type Text = { to: string; body: string; createdAt: string };
-type Status = {
-  tx: { id: string; status: string; merchant: string; amount: number } | null;
-  decision: { tier: string; reason: string; amountPaid?: number; paidAt?: string; private?: boolean } | null;
-  payout: { status: string; amount: number; policy?: { excluded?: { item: string; reason: string }[] }; rebill?: { invoiceNumber: string; clientName: string; amount: number; status: string } } | null;
-  texts: Text[];
-  timing: { systemMs: number; totalMs: number } | null;
-  paidCount: number;
+const STEP = 0.55; // seconds between signals lighting up
+
+const TIER = {
+  work: { label: "WORK", ring: "ring-emerald-400/60", text: "text-emerald-300", bg: "bg-emerald-400/10", glow: "shadow-[0_0_120px_rgba(52,211,153,0.35)]" },
+  unsure: { label: "UNSURE", ring: "ring-amber-300/60", text: "text-amber-200", bg: "bg-amber-300/10", glow: "shadow-[0_0_120px_rgba(252,211,77,0.3)]" },
+  personal: { label: "PERSONAL", ring: "ring-rose-400/60", text: "text-rose-300", bg: "bg-rose-400/10", glow: "shadow-[0_0_120px_rgba(251,113,133,0.3)]" },
+} as const;
+
+const LEAN: Record<Signal["lean"], { dot: string; bar: string; text: string }> = {
+  work: { dot: "bg-emerald-400", bar: "bg-emerald-400", text: "text-emerald-300" },
+  personal: { dot: "bg-rose-400", bar: "bg-rose-400", text: "text-rose-300" },
+  neutral: { dot: "bg-zinc-500", bar: "bg-zinc-500", text: "text-zinc-400" },
 };
 
-// the /checkout cart: toilet paper + office supplies, one personal item for the policy to cut
-const CART = [
-  { name: "Ultra Soft Toilet Paper (12 Mega Rolls)", quantity: 1, price: 14.2 },
-  { name: "Copy Paper, 8.5 x 11 (500 sheets)", quantity: 1, price: 10.99 },
-  { name: "Dry-Erase Markers (4 pack)", quantity: 1, price: 7.49 },
-  { name: "Snacks Variety Pack (30 ct)", quantity: 1, price: 7.99 },
-];
-const SUBTOTAL = Math.round(CART.reduce((s, i) => s + i.price, 0) * 100) / 100;
-const TOTAL = Math.round(SUBTOTAL * 1.0625 * 100) / 100;
+const EMOJI: Record<DemoEvent["scenario"], string> = { office: "🧻", beer: "🍺", giftcard: "🎁", netflix: "📺", dinner: "🍝" };
 
-const randomPhone = () => `+1917555${String(Math.floor(Math.random() * 10000)).padStart(4, "0")}`;
-const usd = (n: number) => `$${n.toFixed(2)}`;
-const fmt = (ms: number) => `${Math.floor(ms / 1000)}.${String(Math.floor((ms % 1000) / 10)).padStart(2, "0")}s`;
+export default function Stage({ qr, initial, now, dinnerSize, warning }: { qr: { path: string; size: number; url: string }; initial: DemoEvent[]; now: number; dinnerSize: { width: number; height: number }; warning: string | null }) {
+  const [events, setEvents] = useState(initial);
+  const offset = useRef(now - Date.now()); // server clock minus this screen's clock
+  const [busy, setBusy] = useState(false);
 
-async function post(body: object) {
-  const res = await fetch("/api/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  return res.json();
-}
-async function status(tx: string, phone: string): Promise<Status> {
-  return (await fetch(`/api/demo?tx=${encodeURIComponent(tx)}&phone=${encodeURIComponent(phone)}`, { cache: "no-store" })).json();
-}
-
-type Phase = "idle" | "charging" | "asked" | "replying" | "paid" | "error";
-
-export default function Stage() {
-  const [phone, setPhone] = useState("");
-  const [phase, setPhase] = useState<Phase>("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [txId, setTxId] = useState<string | null>(null);
-  const [tier, setTier] = useState<{ tier: string; score: number; reason: string } | null>(null);
-  const [bars, setBars] = useState<Bar[]>([]);
-  const [st, setSt] = useState<Status | null>(null);
-  const [startAt, setStartAt] = useState<number | null>(null);
-  const [stopAt, setStopAt] = useState<number | null>(null);
-  const [now, setNow] = useState(0);
-  const raf = useRef<number | null>(null);
-
-  useEffect(() => setPhone(randomPhone()), []);
-
-  // stopwatch: runs from "Buy" until the paid-back text lands
   useEffect(() => {
-    if (startAt == null || stopAt != null) return;
-    const tick = () => {
-      setNow(performance.now());
-      raf.current = requestAnimationFrame(tick);
-    };
-    raf.current = requestAnimationFrame(tick);
-    return () => {
-      if (raf.current) cancelAnimationFrame(raf.current);
-    };
-  }, [startAt, stopAt]);
-  const elapsed = startAt == null ? 0 : (stopAt ?? now) - startAt;
-
-  const poll = useCallback(async (tx: string, ph: string) => {
-    for (let i = 0; i < 60; i++) {
-      const s = await status(tx, ph).catch(() => null);
-      if (s) {
-        setSt(s);
-        if (s.payout?.status === "paid" || s.tx?.status === "paid") {
-          setStopAt(performance.now());
-          setPhase("paid");
-          return;
-        }
-        if (s.payout && ["rejected", "needs_approval", "failed"].includes(s.payout.status)) {
-          setStopAt(performance.now());
-          setPhase("error");
-          setError(`Payout ${s.payout.status.replace("_", " ")}`);
-          return;
-        }
+    let alive = true;
+    const tick = async () => {
+      try {
+        const r = await fetch("/demo/api/state", { cache: "no-store" });
+        const j = (await r.json()) as { now: number; events: DemoEvent[] };
+        if (!alive) return;
+        offset.current = j.now - Date.now();
+        setEvents(j.events);
+      } catch {
+        /* keep the last frame */
       }
-      await new Promise((r) => setTimeout(r, 400));
-    }
+    };
+    const id = setInterval(tick, 600);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
   }, []);
 
-  async function buy() {
-    setError(null);
-    setSt(null);
-    setBars([]);
-    setTier(null);
-    setStopAt(null);
-    setStartAt(performance.now());
-    setPhase("charging");
+  const latest = events[0] ?? null;
+  const history = events.slice(1, 6);
+
+  const dinner = async () => {
+    setBusy(true);
     try {
-      const res = await fetch("/api/charge", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ phone, merchant: "Staples", category: "office_supplies", amount: TOTAL, items: CART, lat: 40.7549, lng: -73.984, timestamp: new Date().toISOString(), demo: true }),
-      });
-      const j = await res.json();
-      if (!res.ok) throw new Error(j.error ?? `charge failed (${res.status})`);
-      setTxId(j.transaction.id);
-      setTier(j.score);
-      setBars((j.score.bars ?? []).filter((b: Bar) => b.applicable));
-      setPhase(j.score.tier === "unsure" ? "asked" : "paid");
-      const s = await status(j.transaction.id, phone);
-      setSt(s);
-      if (j.score.tier !== "unsure") void poll(j.transaction.id, phone);
-    } catch (e) {
-      setPhase("error");
-      setStopAt(performance.now());
-      setError(e instanceof Error ? e.message : String(e));
+      await fetch("/demo/api/buy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario: "dinner", phone: "" }) });
+    } finally {
+      setBusy(false);
     }
-  }
-
-  async function replyY() {
-    if (!txId) return;
-    setPhase("replying");
-    await post({ action: "reply", phone, text: "Y", transactionId: txId });
-    await poll(txId, phone);
-  }
-
-  function again() {
-    setPhone(randomPhone());
-    setPhase("idle");
-    setStartAt(null);
-    setStopAt(null);
-    setTxId(null);
-    setSt(null);
-    setBars([]);
-    setTier(null);
-    setError(null);
-  }
-
-  const running = startAt != null && stopAt == null;
+  };
+  const reset = async () => {
+    await fetch("/demo/api/reset", { method: "POST" });
+    setEvents([]);
+  };
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[12px] font-medium uppercase tracking-[0.16em] text-emerald-400/90">Exreim · live demo</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-50 sm:text-3xl">Buy it. Text Y. Paid back.</h1>
-        </div>
-        <ResetButton />
-      </header>
-
-      {/* ---------- 1. the main loop ---------- */}
-      <section className="mt-8 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[12px] uppercase tracking-wide text-zinc-500">Stopwatch</p>
-              <p data-testid="stopwatch" data-running={running ? "1" : "0"} className={`font-mono text-5xl font-semibold tabular-nums sm:text-6xl ${phase === "paid" ? "text-emerald-400" : "text-zinc-50"}`}>
-                {fmt(elapsed)}
-              </p>
-              {st?.timing && phase === "paid" && (
-                <p className="mt-1 text-[12px] text-zinc-500">system time {fmt(st.timing.systemMs)} · the rest was you typing Y</p>
-              )}
-            </div>
-            <div className="text-right">
-              <p className="text-[12px] uppercase tracking-wide text-zinc-500">Paid back total</p>
-              <p data-testid="paid-count" className="font-mono text-2xl tabular-nums text-zinc-200">{st?.paidCount ?? "–"}</p>
-            </div>
+    <div className="fixed inset-0 z-[100] overflow-y-auto bg-[#050506] text-zinc-100 antialiased lg:overflow-hidden">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(52,211,153,0.08),transparent_60%)]" />
+      {warning && (
+        <a href="/policy" className="absolute left-1/2 top-3 z-10 max-w-[92vw] -translate-x-1/2 rounded-full bg-amber-400 px-4 py-1.5 text-[13px] font-semibold text-amber-950 shadow-lg">
+          ⚠ {warning}
+        </a>
+      )}
+      <div className="relative grid min-h-full grid-cols-1 gap-8 p-5 pb-14 lg:h-full lg:grid-cols-[minmax(320px,26vw)_1fr] lg:gap-[2.5vw] lg:p-[2.5vw]">
+        {/* left: QR */}
+        <aside className="flex min-h-0 flex-col">
+          <p className="text-[clamp(12px,0.9vw,18px)] font-medium uppercase tracking-[0.2em] text-emerald-400">Live demo</p>
+          <h1 className="mt-2 text-[clamp(28px,2.6vw,56px)] font-semibold leading-[1.05] tracking-tight">Buy something. Get paid back before you put your phone away.</h1>
+          <div className="mt-[2vw] rounded-[2vw] bg-white p-[1.4vw] shadow-[0_0_80px_rgba(52,211,153,0.15)]">
+            <svg viewBox={`0 0 ${qr.size} ${qr.size}`} className="block h-auto w-full" shapeRendering="crispEdges" role="img" aria-label={`QR code for ${qr.url}`}>
+              <rect width={qr.size} height={qr.size} fill="#fff" />
+              <path d={qr.path} fill="#09090b" />
+            </svg>
           </div>
-
-          <div className="mt-5 rounded-xl bg-zinc-950/60 p-4 ring-1 ring-zinc-800">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="text-sm text-zinc-300">Staples · toilet paper, copy paper, markers, snacks</p>
-              <p className="font-mono text-sm text-zinc-100">{usd(TOTAL)}</p>
-            </div>
-            <label className="mt-3 block text-[12px] text-zinc-500" htmlFor="demo-phone">Phone (any number works)</label>
-            <input
-              id="demo-phone"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/[^\d+]/g, ""))}
-              className="mt-1 w-full rounded-lg bg-zinc-900 px-3 py-2 font-mono text-sm text-zinc-100 ring-1 ring-zinc-700 outline-none focus:ring-emerald-500"
-            />
-            <div className="mt-4 flex flex-wrap gap-2">
-              {phase === "idle" && (
-                <button data-testid="buy" onClick={buy} className="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400">
-                  Buy with company card
-                </button>
-              )}
-              {phase === "asked" && (
-                <button data-testid="reply-y" onClick={replyY} className="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400">
-                  Reply Y
-                </button>
-              )}
-              {(phase === "charging" || phase === "replying") && <span className="py-2.5 text-sm text-zinc-400">Working…</span>}
-              {(phase === "paid" || phase === "error") && (
-                <button data-testid="again" onClick={again} className="rounded-lg bg-zinc-800 px-4 py-2.5 text-sm font-semibold text-zinc-100 hover:bg-zinc-700">
-                  Run again (new number)
-                </button>
-              )}
-            </div>
-            {error && <p className="mt-3 text-sm text-rose-400">{error}</p>}
+          <p className="mt-3 text-center font-mono text-[clamp(12px,0.9vw,18px)] text-zinc-400">{qr.url.replace(/^https?:\/\//, "")}</p>
+          <p className="mt-1 text-center text-[clamp(12px,0.85vw,17px)] text-zinc-500">Any phone number works. Then try to sneak one past it.</p>
+          <div className="mt-auto flex items-center gap-3 pt-6">
+            <button onClick={dinner} disabled={busy} className="rounded-xl bg-white/[0.06] px-4 py-2.5 text-[clamp(13px,0.9vw,18px)] text-zinc-100 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.1] disabled:opacity-50">
+              🍝 Client dinner example
+            </button>
           </div>
+        </aside>
 
-          {/* signals */}
-          <div className="mt-5">
-            <div className="flex items-baseline justify-between">
-              <p className="text-[12px] uppercase tracking-wide text-zinc-500">Signals</p>
-              {tier && (
-                <p data-testid="tier" className="text-[12px] text-zinc-400">
-                  score {tier.score.toFixed(2)} · <span className={tier.tier === "unsure" ? "text-amber-300" : tier.tier === "work" ? "text-emerald-300" : "text-zinc-300"}>{tier.tier}</span>
-                </p>
-              )}
-            </div>
-            <ul className="mt-2 space-y-2" data-testid="signals">
-              {(bars.length ? bars : PLACEHOLDER_BARS).map((b, i) => (
-                <li key={b.key} className="grid grid-cols-[88px_1fr] items-center gap-3 text-[12px]">
-                  <span className="truncate text-zinc-400">{b.label}</span>
-                  <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
-                    <motion.div
-                      className={`h-full rounded-full ${b.value >= 0.6 ? "bg-emerald-400" : b.value >= 0.3 ? "bg-amber-400" : "bg-zinc-500"}`}
-                      initial={{ width: 0 }}
-                      animate={{ width: bars.length ? `${Math.max(3, b.value * 100)}%` : "0%" }}
-                      transition={{ duration: 0.6, delay: i * 0.08, ease: "easeOut" }}
-                    />
-                  </div>
-                </li>
+        {/* right: the newest charge */}
+        <main className="flex min-h-0 min-w-0 flex-col">
+          <AnimatePresence mode="wait">
+            {latest ? <Live key={latest.id} ev={latest} offset={offset} dinnerSize={dinnerSize} /> : <Waiting key="waiting" />}
+          </AnimatePresence>
+          <div className="mt-auto flex gap-3 overflow-hidden pt-4">
+            <AnimatePresence initial={false}>
+              {history.map((e) => (
+                <motion.div layout key={e.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="min-w-0 flex-1 rounded-2xl bg-white/[0.03] px-4 py-3 ring-1 ring-inset ring-white/[0.06]">
+                  <p className="truncate text-[clamp(12px,0.85vw,16px)] text-zinc-400">
+                    {EMOJI[e.scenario]} {e.merchant} · {usd(e.amount)}
+                  </p>
+                  <p className={`mt-0.5 truncate text-[clamp(13px,0.95vw,18px)] font-medium ${outcomeColor(e)}`}>{e.outcome.title}</p>
+                </motion.div>
               ))}
-            </ul>
-            {tier && <p className="mt-3 text-sm leading-relaxed text-zinc-300">{tier.reason}</p>}
+            </AnimatePresence>
           </div>
-        </div>
-
-        <Phone texts={st?.texts ?? []} phone={phone} paid={phase === "paid"} />
-      </section>
-
-      <Sneaks />
-      <ClientDinner />
-    </main>
-  );
-}
-
-const PLACEHOLDER_BARS: Bar[] = ["Calendar", "Trip", "Office", "Merchant", "History", "Receipt"].map((label) => ({
-  key: label, label, weight: 0, value: 0, contribution: 0, applicable: true,
-}));
-
-function Phone({ texts, phone, paid }: { texts: Text[]; phone: string; paid: boolean }) {
-  return (
-    <div className="mx-auto w-full max-w-[340px] rounded-[2.2rem] border border-zinc-700 bg-zinc-950 p-3 shadow-2xl">
-      <div className="rounded-[1.7rem] bg-zinc-900 px-3 pb-4 pt-3">
-        <p className="text-center text-[11px] text-zinc-500">Messages · {phone || "…"}</p>
-        <div data-testid="texts" className="mt-3 flex min-h-[260px] flex-col gap-2">
-          {texts.length === 0 && <p className="mt-20 text-center text-[13px] text-zinc-600">Texts show up here</p>}
-          {texts.map((t, i) => (
-            <motion.p
-              key={`${t.createdAt}-${i}`}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              className={`max-w-[85%] rounded-2xl px-3 py-2 text-[13px] leading-snug ${/^Paid back/.test(t.body) ? "bg-emerald-600 text-white" : "bg-zinc-800 text-zinc-100"}`}
-            >
-              {t.body.replace(/\shttps?:\/\/\S+$/, "")}
-            </motion.p>
-          ))}
-          {paid && <p className="mt-auto text-center text-[11px] text-emerald-400">Paid back · ledger written</p>}
-        </div>
+        </main>
       </div>
+      <button onClick={reset} className="absolute bottom-3 right-3 rounded-md px-2 py-1 text-[11px] text-zinc-700 transition hover:bg-white/5 hover:text-zinc-400">
+        reset
+      </button>
     </div>
   );
 }
 
-type SneakResult = { tier?: string; status?: string; reason?: string; paid?: number; text?: string; error?: string };
+function outcomeColor(e: DemoEvent) {
+  const k = e.outcome.kind;
+  return k === "paid" || k === "partial" ? "text-emerald-300" : k === "blocked" || k === "personal" ? "text-rose-300" : "text-amber-200";
+}
 
-function Sneaks() {
-  const [res, setRes] = useState<Record<string, SneakResult>>({});
-  const [busy, setBusy] = useState<string | null>(null);
-  const items = [
-    { key: "beer", label: "Beer with lunch", hint: "Burger + 2 IPAs" },
-    { key: "giftcard", label: "Gift card", hint: "$100 Visa gift card at Staples" },
-    { key: "netflix", label: "Netflix", hint: "$15.49 subscription" },
-  ] as const;
-
-  async function run(item: string) {
-    setBusy(item);
-    const phone = randomPhone();
-    try {
-      const j = await post({ action: "sneak", item, phone });
-      if (j.error) throw new Error(j.error);
-      const s = await status(j.transactionId, phone);
-      setRes((r) => ({
-        ...r,
-        [item]: {
-          tier: j.score?.tier,
-          status: s.tx?.status,
-          reason: s.decision?.private
-            ? "Personal. Sealed by Oasis: the company sees only the amount, not where or what."
-            : s.payout?.policy?.excluded?.length
-              ? s.payout.policy.excluded.map((x) => `${x.item}: ${x.reason}`).join("; ")
-              : undefined,
-          paid: s.payout?.amount,
-          text: s.texts.at(-1)?.body.replace(/\shttps?:\/\/\S+$/, ""),
-        },
-      }));
-    } catch (e) {
-      setRes((r) => ({ ...r, [item]: { error: e instanceof Error ? e.message : String(e) } }));
-    } finally {
-      setBusy(null);
-    }
-  }
-
+function Waiting() {
   return (
-    <section className="mt-10">
-      <h2 className="text-lg font-semibold text-zinc-100">Try to sneak something through</h2>
-      <p className="mt-1 text-sm text-zinc-500">The employee says &quot;yes, it&apos;s work&quot;. Policy still decides the money, in plain code.</p>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        {items.map((it) => {
-          const r = res[it.key];
-          const blocked = r && !r.error && (r.status === "rejected" || r.status === "personal" || (r.text && /excluded|isn't covered/.test(r.text)));
-          return (
-            <div key={it.key} data-testid={`sneak-${it.key}`} className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
-              <p className="font-medium text-zinc-100">{it.label}</p>
-              <p className="text-[12px] text-zinc-500">{it.hint}</p>
-              <button
-                onClick={() => run(it.key)}
-                disabled={busy !== null}
-                className="mt-3 rounded-lg bg-zinc-800 px-3 py-2 text-sm font-medium text-zinc-100 hover:bg-zinc-700 disabled:opacity-50"
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="grid flex-1 place-items-center">
+      <div className="text-center">
+        <div className="mx-auto h-4 w-4 animate-ping rounded-full bg-emerald-400" />
+        <p className="mt-6 text-[clamp(24px,2.4vw,48px)] font-semibold tracking-tight text-zinc-300">Waiting for the first purchase…</p>
+        <p className="mt-2 text-[clamp(14px,1.1vw,22px)] text-zinc-500">Scan the code and buy something at our demo CVS.</p>
+      </div>
+    </motion.div>
+  );
+}
+
+function Stopwatch({ ev, offset }: { ev: DemoEvent; offset: React.RefObject<number> }) {
+  const [, setT] = useState(0);
+  useEffect(() => {
+    if (ev.finishedAt) return;
+    const id = setInterval(() => setT((n) => n + 1), 47);
+    return () => clearInterval(id);
+  }, [ev.finishedAt]);
+  const end = ev.finishedAt ?? Date.now() + (offset.current ?? 0);
+  const ms = Math.max(0, end - ev.startedAt);
+  const s = Math.floor(ms / 1000);
+  const label = ev.outcome.kind === "paid" || ev.outcome.kind === "partial" ? "buy → paid back" : ev.finishedAt ? "buy → decided" : "buy → …";
+  return (
+    <div>
+      <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">{label}</p>
+      <p className={`font-mono text-[clamp(56px,6.2vw,140px)] font-semibold leading-none tabular-nums tracking-tight ${ev.finishedAt ? "text-zinc-50" : "text-emerald-300"}`}>
+        {String(Math.floor(s / 60)).padStart(2, "0")}:{String(s % 60).padStart(2, "0")}
+        <span className="text-[0.5em] text-zinc-500">.{String(Math.floor((ms % 1000) / 10)).padStart(2, "0")}</span>
+      </p>
+    </div>
+  );
+}
+
+function Live({ ev, offset, dinnerSize }: { ev: DemoEvent; offset: React.RefObject<number>; dinnerSize: { width: number; height: number } }) {
+  const done = ev.finishedAt != null || ev.outcome.kind === "texted";
+  const tierAt = ev.signals.length * STEP + 0.4;
+  const tier = ev.tier ? TIER[ev.tier] : null;
+  const blocked = ev.outcome.kind === "blocked" || ev.outcome.kind === "personal";
+  return (
+    <motion.section initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }} transition={{ duration: 0.4 }} className="flex min-h-0 flex-1 flex-col">
+      {/* header: charge + stopwatch */}
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <div className="min-w-0">
+          <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">Newest charge</p>
+          <p className="mt-1 truncate text-[clamp(32px,3.4vw,72px)] font-semibold leading-none tracking-tight">
+            {EMOJI[ev.scenario]} {ev.merchant} <span className="tabular-nums text-zinc-400">{usd(ev.amount)}</span>
+          </p>
+          <p className="mt-2 truncate text-[clamp(13px,1vw,20px)] text-zinc-500">{ev.items.map((i) => (i.quantity > 1 ? `${i.quantity}× ${i.name}` : i.name)).join(" · ")}</p>
+        </div>
+        <div className="flex items-end gap-8">
+          <Stopwatch ev={ev} offset={offset} />
+          <div className="pb-2 text-right">
+            <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">Industry average</p>
+            <p className="text-[clamp(28px,2.8vw,60px)] font-semibold leading-none tracking-tight text-zinc-500 line-through decoration-rose-400/60 decoration-[3px]">2–4 weeks</p>
+          </div>
+        </div>
+      </div>
+
+      <div className={`mt-[2vw] grid min-h-0 flex-1 gap-[2vw] ${ev.scenario === "dinner" ? "grid-cols-[1fr_1fr_minmax(0,0.9fr)]" : "grid-cols-[1.1fr_1fr]"}`}>
+        {/* signals */}
+        <div className="min-w-0">
+          <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">Scoring signals</p>
+          <div className="mt-3 space-y-[0.8vw]">
+            {!done && ev.signals.length === 0 && (
+              <p className="flex items-center gap-3 text-[clamp(18px,1.5vw,30px)] text-zinc-400">
+                <span className="h-3 w-3 animate-pulse rounded-full bg-emerald-400" /> Reading the charge…
+              </p>
+            )}
+            {ev.signals.map((s, i) => (
+              <motion.div
+                key={`${s.label}-${i}`}
+                initial={{ opacity: 0.08, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.2 + i * STEP, duration: 0.35 }}
+                className="rounded-2xl bg-white/[0.03] px-[1.1vw] py-[0.8vw] ring-1 ring-inset ring-white/[0.06]"
               >
-                {busy === it.key ? "Charging…" : "Charge it"}
-              </button>
-              {r && (
-                <div className="mt-3 text-[13px] leading-snug">
-                  {r.error ? (
-                    <p className="text-rose-400">{r.error}</p>
-                  ) : (
-                    <>
-                      <p className={blocked ? "font-semibold text-rose-400" : "font-semibold text-emerald-400"} data-testid="verdict">
-                        {r.status === "personal"
-                          ? "Personal · hidden from company"
-                          : r.status === "rejected"
-                            ? "Blocked · $0 paid"
-                            : blocked
-                              ? `Blocked item cut · rest paid ${usd(r.paid ?? 0)}`
-                              : `Paid ${usd(r.paid ?? 0)}`}
-                      </p>
-                      <p className="mt-1 text-zinc-400" data-testid="reason">{r.reason ?? r.text}</p>
-                    </>
-                  )}
+                <div className="flex items-center gap-3">
+                  <motion.span initial={{ scale: 0.4, opacity: 0.3 }} animate={{ scale: [0.4, 1.6, 1], opacity: 1 }} transition={{ delay: 0.2 + i * STEP, duration: 0.5 }} className={`h-3 w-3 shrink-0 rounded-full ${LEAN[s.lean].dot}`} />
+                  <span className="text-[clamp(16px,1.35vw,28px)] font-medium">{s.label}</span>
+                  {s.note && <span className={`min-w-0 truncate text-[clamp(14px,1.1vw,22px)] ${LEAN[s.lean].text}`}>{s.note}</span>}
                 </div>
-              )}
-            </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.05]">
+                  <motion.div className={`h-full rounded-full ${LEAN[s.lean].bar}`} initial={{ width: 0 }} animate={{ width: `${Math.round(s.strength * 100)}%` }} transition={{ delay: 0.3 + i * STEP, duration: 0.5, ease: [0.16, 1, 0.3, 1] }} />
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+
+        {/* tier + outcome */}
+        <div className="flex min-w-0 flex-col">
+          <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">Decision</p>
+          {tier && done ? (
+            <>
+              <motion.div
+                initial={{ opacity: 0, scale: 1.6, rotate: -6 }}
+                animate={{ opacity: 1, scale: 1, rotate: -2 }}
+                transition={{ delay: tierAt, type: "spring", stiffness: 260, damping: 18 }}
+                className={`mt-3 self-start rounded-3xl px-[2vw] py-[0.8vw] ring-4 ring-inset ${tier.ring} ${tier.bg} ${tier.glow}`}
+              >
+                <span className={`text-[clamp(48px,5.4vw,120px)] font-black leading-none tracking-tight ${tier.text}`}>{tier.label}</span>
+              </motion.div>
+              <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: tierAt + 0.6, duration: 0.4 }} className="mt-[1.6vw]">
+                <p className={`text-[clamp(34px,3.6vw,80px)] font-semibold leading-[1.05] tracking-tight tabular-nums ${blocked ? "text-rose-300" : ev.outcome.kind === "held" || ev.outcome.kind === "texted" ? "text-amber-200" : "text-emerald-300"}`}>
+                  {blocked ? `⛔ ${ev.outcome.title}` : ev.outcome.title}
+                </p>
+                {ev.outcome.reason && <p className="mt-3 line-clamp-3 text-[clamp(16px,1.4vw,30px)] leading-snug text-zinc-300 first-letter:uppercase">{ev.outcome.reason}</p>}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {ev.source === "local" && <span className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[12px] text-zinc-500 ring-1 ring-inset ring-white/10">scored locally (pipeline offline)</span>}
+                  {ev.note && <span className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[12px] text-zinc-500 ring-1 ring-inset ring-white/10">{ev.note}</span>}
+                </div>
+              </motion.div>
+            </>
+          ) : (
+            <p className="mt-3 text-[clamp(18px,1.5vw,30px)] text-zinc-500">…</p>
+          )}
+        </div>
+
+        {/* dinner: receipt with boxes + Monk rebill */}
+        {ev.scenario === "dinner" && <DinnerPanel ev={ev} size={dinnerSize} delay={tierAt + 1} />}
+      </div>
+    </motion.section>
+  );
+}
+
+function DinnerPanel({ ev, size, delay }: { ev: DemoEvent; size: { width: number; height: number }; delay: number }) {
+  const cut = new Map(ev.outcome.excluded.map((e) => [e.item, e.reason]));
+  return (
+    <div className="flex min-h-0 min-w-0 flex-col gap-[1vw]">
+      <div className="flex items-center justify-between">
+        <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">Receipt</p>
+        <PoweredBy by="Gemini" />
+      </div>
+      <div className="relative mx-auto shrink-0 overflow-hidden rounded-2xl" style={{ aspectRatio: `${size.width} / ${size.height}`, width: `min(100%, calc(32vh * ${(size.width / size.height).toFixed(4)}))` }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- code-drawn svg route */}
+        <img src="/demo/dinner.svg" alt="Carbone receipt" className="absolute inset-0 h-full w-full" />
+        {ev.items.map((it, i) => {
+          if (!it.box) return null;
+          const [y0, x0, y1, x1] = it.box;
+          const label = it.quantity > 1 ? `${it.quantity}× ${it.name}` : it.name;
+          const reason = cut.get(label);
+          return (
+            <motion.div
+              key={label}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: delay + i * 0.25 }}
+              className={`absolute rounded-md ring-[3px] ${reason ? "bg-rose-500/15 ring-rose-500" : "bg-emerald-400/15 ring-emerald-500"}`}
+              style={{ top: `${y0 / 10}%`, left: `${x0 / 10}%`, width: `${(x1 - x0) / 10}%`, height: `${(y1 - y0) / 10}%` }}
+            >
+              {reason && <span className="absolute right-[16%] top-1/2 max-w-[72%] -translate-y-1/2 truncate rounded-full bg-rose-500 px-2 py-0.5 text-[clamp(10px,0.75vw,14px)] font-semibold text-white shadow-lg">{reason}</span>}
+            </motion.div>
           );
         })}
       </div>
-    </section>
-  );
-}
-
-function ClientDinner() {
-  const [busy, setBusy] = useState(false);
-  const [r, setR] = useState<{ reason?: string; paid?: number; rebill?: Status["payout"] extends infer P ? (P extends { rebill?: infer R } ? R : never) : never; text?: string; error?: string } | null>(null);
-
-  async function run() {
-    setBusy(true);
-    const phone = randomPhone();
-    try {
-      const j = await post({ action: "client_dinner", phone });
-      if (j.error) throw new Error(j.error);
-      const s = await status(j.transactionId, phone);
-      setR({ reason: j.score?.reason, paid: s.payout?.amount, rebill: s.payout?.rebill, text: s.texts.at(-1)?.body.replace(/\shttps?:\/\/\S+$/, "") });
-    } catch (e) {
-      setR({ error: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="mt-10" data-testid="client-dinner">
-      <h2 className="text-lg font-semibold text-zinc-100">Client dinner: paid back, then billed to the client</h2>
-      <p className="mt-1 text-sm text-zinc-500">Gemini reads every line of the receipt. Green is paid, red is cut, with the reason on the line.</p>
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,360px)_1fr]">
-        <ReceiptBoxes sample="dinner" />
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
-          <p className="text-sm text-zinc-300">Carbone · on the calendar as &quot;Dinner w/ Northwind exec team&quot;</p>
-          <button onClick={run} disabled={busy} className="mt-3 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50">
-            {busy ? "Charging…" : "Charge the dinner"}
-          </button>
-          {r?.error && <p className="mt-3 text-sm text-rose-400">{r.error}</p>}
-          {r && !r.error && (
-            <div className="mt-4 space-y-3 text-sm">
-              <p className="text-zinc-300">{r.reason}</p>
-              {r.text && <p className="rounded-xl bg-emerald-600/90 px-3 py-2 text-white">{r.text}</p>}
-              {r.rebill ? (
-                <div data-testid="rebill" className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3">
-                  <p className="text-[12px] uppercase tracking-wide text-emerald-400">Monk rebill invoice</p>
-                  <p className="mt-1 text-zinc-100">
-                    {r.rebill.invoiceNumber} · {r.rebill.clientName} · {usd(r.rebill.amount)}
-                  </p>
-                  <p className="text-[12px] text-zinc-500">Money out to the employee comes back in from the client.</p>
-                </div>
-              ) : (
-                <p className="text-zinc-500">No rebill yet.</p>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function ResetButton() {
-  const [state, setState] = useState<"idle" | "busy" | "done" | "error">("idle");
-  async function reset() {
-    if (!confirm("Reset the demo? This wipes today's charges and reseeds the sample data.")) return;
-    setState("busy");
-    try {
-      const j = await post({ action: "reset" });
-      setState(j.ok ? "done" : "error");
-    } catch {
-      setState("error");
-    }
-    setTimeout(() => setState("idle"), 2500);
-  }
-  return (
-    <button data-testid="reset" onClick={reset} disabled={state === "busy"} className="rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-800 disabled:opacity-50">
-      {state === "busy" ? "Resetting…" : state === "done" ? "Reset ✓" : state === "error" ? "Reset failed" : "Reset demo"}
-    </button>
+      {ev.rebill && (
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: delay + ev.items.length * 0.25 + 0.4 }} className="rounded-2xl bg-sky-400/[0.05] p-[1vw] ring-1 ring-inset ring-sky-300/20">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[clamp(12px,0.85vw,16px)] uppercase tracking-[0.16em] text-zinc-400">Rebilled to client</p>
+            <PoweredBy by="Monk" mock={!ev.rebill.live} />
+          </div>
+          <p className="mt-1 text-[clamp(16px,1.3vw,26px)] text-zinc-100">
+            Paid you <span className="tabular-nums text-emerald-300">{usd(ev.outcome.paid)}</span> → invoiced {ev.rebill.client} <span className="tabular-nums text-sky-300">{usd(ev.rebill.amount)}</span>
+          </p>
+          <p className="mt-0.5 font-mono text-[clamp(11px,0.8vw,15px)] text-zinc-500">
+            {ev.rebill.invoice} · {ev.rebill.terms} · beers not passed on
+          </p>
+        </motion.div>
+      )}
+    </div>
   );
 }

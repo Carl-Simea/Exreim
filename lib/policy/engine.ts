@@ -134,7 +134,7 @@ export function evaluate(
       approved = round(approved - cut);
       excluded.push(
         banned
-          ? { item: itemLabel(li), reason: `${banned.label} is never reimbursed`, amount: cut, kind: "banned" }
+          ? { item: itemLabel(li), reason: `${banned.label} ${/[^s]s$/.test(banned.label) ? "are" : "is"} never reimbursed`, amount: cut, kind: "banned" }
           : { item: itemLabel(li), reason: personalRule ? `personal item (${personalRule.label})` : "personal item", amount: cut, kind: "personal" },
       );
     }
