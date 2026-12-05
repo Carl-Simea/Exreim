@@ -16,10 +16,14 @@ export type Rail = "stripe" | "usdc" | "mock";
 export type PolicySnapshot = {
   requestedAmount: number;
   approvedAmount: number;
-  excluded: { item: string; reason: string }[];
+  excluded: { item: string; reason: string; amount?: number; kind?: string }[];
   category: string | null;
   message: string;
   receipt: boolean; // decided with receipt line items
+  /** policy status from agent D: approved | partial | flagged | rejected */
+  status?: string;
+  /** reasons policy wants a human to look (weekend, uncategorized...) */
+  flags?: string[];
 };
 
 /** One line of a row's audit trail: what happened, when, and why. Shown on the dashboard. */

@@ -3,6 +3,7 @@ import type { Db } from "mongodb";
 import type Stripe from "stripe";
 import type { Collections } from "@/lib/db";
 import { DEFAULT_RULES } from "@/lib/policy/defaults";
+import { evaluate } from "@/lib/policy/engine";
 import type { Receipt } from "@/lib/policy/receipt";
 import { setSmsTransport } from "@/lib/notify/sms";
 import { resetDeps, setDeps } from "../deps";
@@ -51,6 +52,8 @@ export function setup(opts: { stripeFails?: number } = {}) {
     collections: async () => db.collections() as unknown as Collections,
     now: () => new Date(clock),
     getActiveRules: async () => DEFAULT_RULES,
+    // agent D's real engine with default rules; the live variant only adds Mongo history
+    checkPolicy: async (tx, items) => evaluate(tx, items, DEFAULT_RULES, { timezone: "UTC" }),
     fetchMedia: async () => ({ data: Buffer.from("fake-jpeg"), mimeType: "image/jpeg" }),
     parseReceipt: async () => {
       if (receipt instanceof Error) return { ok: false, error: receipt.message };

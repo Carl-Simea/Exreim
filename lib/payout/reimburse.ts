@@ -5,17 +5,17 @@
 //     no ─────────────────────────────────────────────────────────────────────┴─> checkPolicy
 //        -> $0 approved: rejected + "not covered" text (ledger row, no money)
 //        -> payout(approvedAmount) -> paid / needs manager / failed texts
-import { checkPolicy } from "@/lib/policy/check";
-import type { LineItem } from "@/lib/policy/types";
+import type { LineItem, PolicyResult, PolicyTx } from "@/lib/policy/types";
 import type { Employee, Transaction } from "@/lib/types";
 import { sendSms } from "@/lib/notify/sms";
 import { texts } from "@/lib/notify/messages";
 import { deps } from "./deps";
-import { event, isDuplicateKey, ledger, newPayoutId, paidInWindow, type PolicySnapshot } from "./ledger";
+import { event, isDuplicateKey, ledger, newPayoutId, type PolicySnapshot } from "./ledger";
 import { payout, type PayoutResult } from "./index";
 import { handlePayoutResult } from "./outcomes";
 
-export const RECEIPT_OVER = 75; // receipts required above this
+/** used when the active policy doesn't set receiptRequiredOver */
+export const RECEIPT_OVER = 75;
 
 // Places that sell both reimbursable and non-reimbursable things on one bill
 // (food + alcohol, office supplies + groceries...). These always need a receipt.
@@ -40,11 +40,26 @@ export type ReimburseOutcome =
 
 type Emp = Pick<Employee, "id" | "name" | "phone"> & { managerPhone?: string };
 
-export function receiptReason(tx: Pick<Transaction, "amount" | "merchant" | "category">): ReceiptRequest["why"] | null {
-  if (tx.amount > RECEIPT_OVER) return "over_limit";
+export function receiptReason(
+  tx: Pick<Transaction, "amount" | "merchant" | "category">,
+  pre?: Pick<PolicyResult, "needsReceipt">,
+  receiptOver: number | null = RECEIPT_OVER,
+): ReceiptRequest["why"] | null {
+  if (pre?.needsReceipt || (receiptOver != null && tx.amount > receiptOver)) return "over_limit";
   if (MIXED_PURCHASE.test(`${tx.merchant} ${tx.category}`)) return "mixed";
   return null;
 }
+
+export const policyTx = (tx: Transaction): PolicyTx => ({
+  id: tx.id,
+  employeeId: tx.employeeId,
+  amount: tx.amount,
+  merchant: tx.merchant,
+  category: tx.category,
+  timestamp: tx.timestamp,
+  lat: tx.lat,
+  lng: tx.lng,
+});
 
 async function receiptRequests() {
   const col = (await deps.db()).collection<ReceiptRequest>("receipt_requests");
@@ -58,7 +73,8 @@ export async function waitingReceiptFor(employeeId: string) {
 
 /** Entry point once we know it's work. Asks for a receipt when policy needs one, else settles now. */
 export async function startReimbursement(tx: Transaction, employee: Emp): Promise<ReimburseOutcome> {
-  const why = receiptReason(tx);
+  const [pre, rules] = await Promise.all([deps.checkPolicy(policyTx(tx)), deps.getActiveRules()]);
+  const why = receiptReason(tx, pre, rules.receiptRequiredOver ?? RECEIPT_OVER);
   if (why) {
     const now = deps.now().toISOString();
     try {
@@ -78,7 +94,7 @@ export async function startReimbursement(tx: Transaction, employee: Emp): Promis
     await sendSms(employee.phone, texts.askReceipt(tx.amount, tx.merchant));
     return { outcome: "receipt_requested", why };
   }
-  return settle(tx, employee, [], false);
+  return settle(tx, employee, [], false, pre);
 }
 
 export type ReceiptOutcome =
@@ -139,14 +155,17 @@ export async function handleReceiptImage(employee: Emp, mediaUrl: string): Promi
 }
 
 /** Policy -> ledger -> money -> text. */
-export async function settle(tx: Transaction, employee: Emp, items: LineItem[], withReceipt: boolean): Promise<ReimburseOutcome> {
-  const rules = await deps.getActiveRules();
-  // per_day caps (e.g. meals $75/day) need what's already been paid in that category
-  const firstPass = checkPolicy({ amount: tx.amount, merchant: tx.merchant, category: tx.category }, items, rules);
-  const spentToday = firstPass.category ? await paidInWindow(employee.id, { category: firstPass.category }) : 0;
-  const result = spentToday
-    ? checkPolicy({ amount: tx.amount, merchant: tx.merchant, category: tx.category, spentTodayInCategory: spentToday }, items, rules)
-    : firstPass;
+export async function settle(
+  tx: Transaction,
+  employee: Emp,
+  items: LineItem[],
+  withReceipt: boolean,
+  precomputed?: PolicyResult,
+): Promise<ReimburseOutcome> {
+  // agent D's engine: exclusions, caps, per diem, daily/trip totals from paid history. Plain code, no model.
+  const result = precomputed ?? (await deps.checkPolicy(policyTx(tx), items));
+  // after a receipt arrives, "needs a receipt" is no longer a reason to hold it
+  const flags = (result.flags ?? []).filter((f) => !(withReceipt && /receipt/i.test(f)));
 
   const policy: PolicySnapshot = {
     requestedAmount: tx.amount,
@@ -155,6 +174,8 @@ export async function settle(tx: Transaction, employee: Emp, items: LineItem[], 
     category: result.category,
     message: result.message,
     receipt: withReceipt,
+    status: result.status,
+    flags,
   };
   const reason = `${result.category ?? tx.category} at ${tx.merchant}`;
 
@@ -185,7 +206,12 @@ export async function settle(tx: Transaction, employee: Emp, items: LineItem[], 
   }
 
   // the amount comes from checkPolicy (plain code); no model output ever sets it
-  const res = await payout(employee.id, result.approvedAmount, { transactionId: tx.id, reason: `${reason}: ${result.message}`, policy });
+  const res = await payout(employee.id, result.approvedAmount, {
+    transactionId: tx.id,
+    reason: `${reason}: ${result.message}`,
+    policy,
+    ...(flags.length ? { requireApproval: flags.join("; ") } : {}),
+  });
   if (res.duplicate) return { outcome: "duplicate" };
   await handlePayoutResult(res, tx, employee);
   return { outcome: res.status, payout: res, policy };

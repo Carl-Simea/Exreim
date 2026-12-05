@@ -4,13 +4,16 @@ import type { Db } from "mongodb";
 import { collections, getDb, type Collections } from "@/lib/db";
 import { parseReceipt, type ReceiptResult } from "@/lib/policy/receipt";
 import { getActiveRules } from "@/lib/policy/store";
-import type { PolicyRules } from "@/lib/policy/types";
+import { checkPolicy } from "@/lib/policy/check";
+import type { LineItem, PolicyResult, PolicyRules, PolicyTx } from "@/lib/policy/types";
 
 export type Deps = {
   collections: () => Promise<Collections>;
   db: () => Promise<Db>;
   parseReceipt: (image: Buffer, mimeType: string) => Promise<ReceiptResult>;
   getActiveRules: () => Promise<PolicyRules>;
+  /** agent D's live policy check: active rules + the employee's recent paid charges (daily/trip totals, per diem) */
+  checkPolicy: (tx: PolicyTx, items?: LineItem[]) => Promise<PolicyResult>;
   /** download an MMS attachment from Twilio */
   fetchMedia: (url: string) => Promise<{ data: Buffer; mimeType: string }>;
   now: () => Date;
@@ -34,6 +37,7 @@ const defaults: Deps = {
   db: getDb,
   parseReceipt: (image, mimeType) => parseReceipt(image, mimeType),
   getActiveRules,
+  checkPolicy: (tx, items) => checkPolicy(tx, items),
   fetchMedia: twilioMedia,
   now: () => new Date(),
 };
