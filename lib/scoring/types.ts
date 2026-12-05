@@ -11,6 +11,8 @@ export type CalendarEvent = {
   end: string; // ISO
   lat?: number;
   lng?: number;
+  location?: string; // label, e.g. "Acme HQ, New York"
+  kind?: string; // agent A's kind: client_dinner | travel | meeting | offsite
 };
 
 export type Trip = {
@@ -19,6 +21,10 @@ export type Trip = {
   city?: string;
   lat?: number;
   lng?: number;
+  radiusKm?: number; // with lat/lng: charges must be this close (default 150)
+  confirmed?: boolean; // false = flight/hotel only, no work calendar evidence
+  inferred?: boolean;
+  evidence?: string[];
 };
 
 export type Office = {
@@ -32,6 +38,8 @@ export type Office = {
 export type Feedback = {
   merchant: string;
   answer: string; // "Y" | "N" (also accepts yes/no/work/personal)
+  employeeId?: string; // when set, only counts for that employee's charges
+  timestamp?: string; // ISO, used for recency weighting
 };
 
 export type EmailReceipt = {
@@ -45,29 +53,61 @@ export type ScoringContext = {
   trips: Trip[];
   office: Office;
   feedback: Feedback[];
-  // optional: nothing else in the spec carries receipts yet
   receipts?: EmailReceipt[];
+  // the employee's other charges, used to infer trips from flights/hotels
+  charges?: Transaction[];
+  // "now" for recency weighting; defaults to the charge timestamp
+  now?: string;
 };
 
-export type SignalKey =
-  | "calendar"
-  | "trip"
-  | "office"
-  | "merchantType"
-  | "feedback"
-  | "receipt";
+export type MerchantInfo = {
+  raw: string;
+  name: string; // cleaned, e.g. "Blue Bottle Coffee"
+  category: string; // canonical, e.g. "coffee"
+  source: "table" | "card" | "search" | "cache" | "raw";
+};
+
+export type SignalKey = "calendar" | "trip" | "office" | "merchantType" | "feedback" | "receipt";
 
 export type SignalResult = {
   key: SignalKey;
   value: number; // 0..1
   weight: number;
-  note?: string; // human readable, set when the signal says something useful
+  note?: string; // short evidence, e.g. `during "Acme dinner"`
+  detail?: string; // longer phrase used in the explanation sentence
+  learned?: "work" | "personal"; // feedback signal: 3+ consistent answers
+};
+
+export type Weights = Record<SignalKey, number>;
+
+export type ScoringConfig = {
+  weights: Weights;
+  workThreshold: number;
+  unsureThreshold: number;
+  // knobs the eval can tune
+  unconfirmedTripValue: number; // trip signal for flight+hotel with no work calendar
+  neutralFeedback: number; // feedback value with no history
+  learnAfter: number; // consistent answers needed before the learned override
+  halfLifeDays: number; // feedback recency half-life
+};
+
+export type BreakdownBar = {
+  key: SignalKey;
+  label: string;
+  weight: number; // max this bar can add
+  value: number; // 0..1 how strongly it fired
+  contribution: number; // weight * value
+  note?: string;
 };
 
 export type ScoreResult = {
   score: number;
   tier: Tier;
   signals: string[];
-  reason: string;
+  reason: string; // human sentence, always set
+  explanation: string; // same as reason (kept for readability at call sites)
+  merchant: MerchantInfo;
   breakdown: SignalResult[];
+  bars: BreakdownBar[];
+  learned?: "work" | "personal";
 };
