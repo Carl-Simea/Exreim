@@ -2,13 +2,8 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { RANGES } from "./fmt";
 
-export const RANGES = [
-  { id: "mtd", label: "Month to date" },
-  { id: "7d", label: "Last 7 days" },
-  { id: "30d", label: "Last 30 days" },
-  { id: "90d", label: "Last 90 days" },
-] as const;
 
 /** Page title, search (?q=) and date range (?range=). Both live in the URL so pages stay server-rendered. */
 export default function TopBar({ title, search = true, range = true, actions }: { title: string; search?: boolean; range?: boolean; actions?: ReactNode }) {

@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getOverview, parseRange } from "./_lib/data";
 import DbError from "./_ui/DbError";
-import { duration, pct, usd } from "./_ui/fmt";
+import { duration, pct, RANGES, usd } from "./_ui/fmt";
 import { Card, CardHeader, Kpi, PageBody } from "./_ui/kit";
 import LineChart from "./_ui/LineChart";
-import TopBar, { RANGES } from "./_ui/TopBar";
+import TopBar from "./_ui/TopBar";
 import TxTable from "./_ui/TxTable";
 
 export const metadata: Metadata = { title: "Overview" };
