@@ -65,12 +65,16 @@ flowchart LR
 
 | route | what it is |
 |---|---|
-| `/demo` | One-screen live demo: Start demo (reset + seed), QR to `/checkout`, three tiers, paid-back counter |
-| `/` | Dashboard: live feed, approvals, employee view, money flow, latency |
-| `/checkout` | Phone checkout the QR opens. Buy, then get the text |
-| `/policy` | Write policy in English, see compiled rule cards |
-| `/backtest` | Replay 60 days of charges against any policy |
-| `/rebills` | Money out vs money billed back to clients (Monk) |
+| `/` | Overview: reimbursed this month, pending approval, auto-handled %, avg time to reimburse, daily chart, recent activity |
+| `/transactions` | Every card transaction: filters, search, pagination. Click a row for the full decision trail (classification, policy check, line items, payout, audit log) |
+| `/reimbursements` | Payouts with method and reference |
+| `/approvals` | Approval queue with approve / reject |
+| `/policies` | Active policy as readable rules, edit dialog |
+| `/employees`, `/settings` | People, company limits, integration status |
+| `/me` | Employee mobile view: reimbursements and questions to answer (`?emp=emp_maya`) |
+| `/demo` | Stage screen: Start demo (reset + seed), Simulate day, QR to `/checkout`, live paid-back counter |
+| `/checkout` | Store checkout the QR opens |
+| `/backtest`, `/rebills` | Policy backtest, client rebills |
 
 ## Sponsors
 
