@@ -118,6 +118,9 @@ export default function Stage({ qrs, initial, initialStats, now, dinnerSize, war
             <button onClick={dinner} disabled={busy} className="rounded-xl bg-white/[0.06] px-4 py-2.5 text-[clamp(13px,0.9vw,18px)] text-zinc-100 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.1] disabled:opacity-50">
               🍽️ Client dinner example
             </button>
+            <a href="/scan" className="rounded-xl bg-white/[0.06] px-4 py-2.5 text-[clamp(13px,0.9vw,18px)] text-zinc-100 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.1]">
+              📷 Scan a receipt
+            </a>
           </div>
         </aside>
 
