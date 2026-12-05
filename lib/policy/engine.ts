@@ -226,6 +226,8 @@ function finish(a: {
   const approvedAmount = round(Math.max(0, a.approved));
   const allowed = a.status === "approved" || a.status === "partial";
   const why = a.excluded.map((e) => `${e.item} (${e.reason})`).join(", ");
+  // short, specific, SMS/UI-ready: "2× Beer: alcohol is never reimbursed; meals capped at $75/day"
+  const short = a.excluded.map((e) => (e.kind === "cap" || e.kind === "category" || e.kind === "weekend" || e.kind === "merchant" ? e.reason : `${e.item}: ${e.reason}`)).join("; ");
   let reason: string;
   let message: string;
   switch (a.status) {
@@ -234,7 +236,7 @@ function finish(a: {
       message = `${usd(approvedAmount)} approved in full.`;
       break;
     case "partial":
-      reason = `${usd(approvedAmount)} of ${usd(a.amount)} covered: ${why} excluded`;
+      reason = short;
       message = `${usd(approvedAmount)} of ${usd(a.amount)} approved. Excluded: ${why}.`;
       break;
     case "flagged":
@@ -242,7 +244,7 @@ function finish(a: {
       message = `Held for review: ${a.flags.join("; ")}. Would pay ${usd(approvedAmount)}${why ? ` after excluding ${why}` : ""}.`;
       break;
     default:
-      reason = a.excluded[0]?.reason ?? "not covered by policy";
+      reason = short || "not covered by policy";
       message = `Rejected: ${a.excluded.map((e) => `${e.item} (${e.reason})`).join(", ") || reason}.`;
   }
   return {
