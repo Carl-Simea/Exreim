@@ -2,6 +2,25 @@
 
 Branch `integration` → merged into `main` (Vercel deploys main).
 
+## 2026-12-05 18:13 UTC (final demo fixes, main = 165f9d5, Vercel deploy: success)
+
+**Works (verified locally, `next start`, DEMO_MODE=true, zero keys, 3/3 runs in a row):**
+/checkout with any new phone → demo employee auto-created → charge scored **unsure** → "Work expense? Reply Y or N" →
+Y → policy cuts the snacks (partial, allowed) → paid back $19.63 of $36.62 → dashboard shows paid, LatencyPanel updates.
+No manager step on Saturdays any more. Build, tsc, tests 156/156, e2e 9/9 all green.
+
+**Changed:**
+- `/checkout` sends office lat/lng, current timestamp and `demo: true`
+- `/api/charge`: unknown phone → employee cloned from `DEMO_EMPLOYEE_ID` (default `emp_priya`); DEMO_MODE + `demo` pins the tier to unsure
+- policy: weekend rule off in DEMO_MODE
+- payout: auto-pay only when `result.allowed === true` (a receipt-only flag cleared by an attached receipt counts); otherwise manager. Timestamp already flows into the policy tx
+- LatencyPanel always mounted on `/`, polls every 3s; `DEMO_MODE` and `DEMO_EMPLOYEE_ID` in `.env.example`
+
+**Not verified:** the run on the deployed Vercel URL. This container's network can't reach `*.vercel.app`
+(proxy refuses it); the request to allow the host timed out unanswered.
+
+**Vercel env must have:** `DEMO_MODE=true` and `MONGODB_URI` (without it each serverless instance has its own in-memory db).
+
 ## 2026-12-05 17:55 UTC (re-merge #2)
 
 New: agent-a only (Oasis UI private rows + unseal, Oasis ROFL scorer service/Dockerfile, sponsors.md sections). Merged clean.
