@@ -66,7 +66,7 @@ export function calendarSignal(tx: Transaction, ctx: ScoringContext, m: Merchant
       v = 0.4; // generic meeting with no place: weak
       detail = `you had '${ev.title}' on your calendar at the time`;
     }
-    if (v > best.value) best = { key: "calendar", value: v, weight: cfg.weights.calendar, note: `during "${ev.title}"`, detail };
+    if (v > best.value) best = { key: "calendar", value: v, weight: cfg.weights.calendar, note: `during "${ev.title}"`, detail, ref: ev.title };
   }
   return best;
 }
@@ -86,7 +86,7 @@ export function tripSignal(tx: Transaction, ctx: ScoringContext, m: MerchantInfo
       : hit.how === "transfer"
         ? `airport ride for your ${label}`
         : `during your ${label}`;
-  return { key: "trip", value, weight: cfg.weights.trip, note: confirmed ? `on ${label}` : `possible trip: ${label}`, detail };
+  return { key: "trip", value, weight: cfg.weights.trip, note: confirmed ? `on ${label}` : `possible trip: ${label}`, detail, ref: hit.trip.id };
 }
 
 // 3. near office during work hours

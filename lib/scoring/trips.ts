@@ -111,6 +111,7 @@ export function inferTrips(ctx: ScoringContext): Trip[] {
       ...nearbyFlights.slice(0, 1).map((f) => `flight: ${resolveMerchantSync(f.merchant, f.category).name}`),
     ];
     trips.push({
+      id: `trip-${(city ?? "away").toLowerCase().replace(/\W+/g, "-")}-${new Date(start).toISOString().slice(0, 10)}`,
       start: new Date(start).toISOString(),
       end: new Date(end).toISOString(),
       lat: cl.lat,
@@ -120,6 +121,7 @@ export function inferTrips(ctx: ScoringContext): Trip[] {
       confirmed: events.length > 0 || (ctx.calendarEvents ?? []).some((ev) => isTravelEventFor(ev, start, end)),
       inferred: true,
       evidence,
+      events: [...new Set(events.map((e) => e.label))],
     });
   }
   return trips;

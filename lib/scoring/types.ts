@@ -16,6 +16,7 @@ export type CalendarEvent = {
 };
 
 export type Trip = {
+  id?: string;
   start: string; // ISO date or datetime
   end: string;
   city?: string;
@@ -25,6 +26,15 @@ export type Trip = {
   confirmed?: boolean; // false = flight/hotel only, no work calendar evidence
   inferred?: boolean;
   evidence?: string[];
+  events?: string[]; // every calendar event title on the trip
+};
+
+// optional client registry; without it clients are read from calendar titles
+export type ClientRef = {
+  name: string;
+  aliases?: string[];
+  project?: string; // default "<name> project"
+  billable?: boolean; // default true
 };
 
 export type Office = {
@@ -59,6 +69,9 @@ export type ScoringContext = {
   charges?: Transaction[];
   // "now" for recency weighting; defaults to the charge timestamp
   now?: string;
+  clients?: ClientRef[];
+  // past billable tags for this employee (merchant -> client), for history-based suggestions
+  billingHistory?: { merchant: string; client: string }[];
 };
 
 export type MerchantInfo = {
@@ -66,6 +79,9 @@ export type MerchantInfo = {
   name: string; // cleaned, e.g. "Blue Bottle Coffee"
   category: string; // canonical, e.g. "coffee"
   source: "table" | "vector" | "search" | "cache" | "card" | "raw";
+  similarity?: number; // vector match, 0..1
+  evidence?: { title: string; url?: string; snippet: string }; // top You.com hit
+  mock?: boolean; // came from a sponsor mock (no API key)
 };
 
 export type SignalKey = "calendar" | "trip" | "office" | "merchantType" | "feedback" | "receipt";
@@ -78,6 +94,7 @@ export type SignalResult = {
   detail?: string; // longer phrase used in the explanation sentence
   learned?: "work" | "personal"; // feedback signal: 3+ consistent answers
   applicable?: boolean; // false = left out of the score (e.g. office signal while traveling)
+  ref?: string; // calendar: matched event title; trip: trip id
 };
 
 export type Weights = Record<SignalKey, number>;
@@ -113,4 +130,5 @@ export type ScoreResult = {
   breakdown: SignalResult[];
   bars: BreakdownBar[];
   learned?: "work" | "personal";
+  billable?: import("./clients").BillableTag;
 };

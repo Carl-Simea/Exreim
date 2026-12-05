@@ -2,6 +2,7 @@ import { DEFAULT_CONFIG } from "./config";
 import { getMemory, toFeedback } from "./memory";
 import { resolveMerchant, resolveMerchantSync } from "./merchant";
 import { allSignals } from "./signals";
+import { tagBillable } from "./clients";
 import { inferTrips } from "./trips";
 import type {
   BreakdownBar,
@@ -19,6 +20,7 @@ export * from "./types";
 export { DEFAULT_CONFIG, SPEC_CONFIG } from "./config";
 export { resolveMerchant, resolveMerchantSync, cleanDescriptor } from "./merchant";
 export { inferTrips } from "./trips";
+export { extractClient, tagBillable, type BillableTag } from "./clients";
 export { recordFeedback, getMemory, feedbackStats } from "./memory";
 
 // kept for phase 1 callers
@@ -100,7 +102,7 @@ export function scoreTransaction(tx: Transaction, context: ScoringContext, opts:
   const cfg = opts.config ?? DEFAULT_CONFIG;
   const m = opts.merchant ?? resolveMerchantSync(tx.merchant, tx.category);
   const ctx: ScoringContext = { ...context, charges: (context.charges ?? []).filter((c) => c.id !== tx.id) };
-  const trips = [...(ctx.trips ?? []), ...inferTrips(ctx)];
+  const trips = [...(ctx.trips ?? []).map((t, i) => ({ ...t, id: t.id ?? `trip-${i}` })), ...inferTrips(ctx)];
   const breakdown = allSignals(tx, ctx, m, cfg, trips);
 
   // weighted average over the signals that apply (office drops out while traveling)
@@ -115,6 +117,8 @@ export function scoreTransaction(tx: Transaction, context: ScoringContext, opts:
 
   const tier = tierFor(score, cfg);
   const reason = explainScore(tx, tier, breakdown, m, learned);
+  const history = ctx.billingHistory?.filter((h) => h.merchant === m.name);
+  const billable = tier === "personal" ? undefined : tagBillable(tx, ctx, breakdown, trips, tier, history) ?? undefined;
   return {
     score,
     tier,
@@ -125,6 +129,7 @@ export function scoreTransaction(tx: Transaction, context: ScoringContext, opts:
     breakdown,
     bars: toBars(breakdown),
     learned,
+    billable,
   };
 }
 
