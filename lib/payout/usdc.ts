@@ -5,6 +5,7 @@
 // Needs `@coinbase/cdp-sdk` in package.json (agent A owns that file). It's imported
 // dynamically so the app still builds without it.
 import type { RailResult } from "./stripe";
+import { demoIds, isDemo } from "./demo";
 
 export const USDC_NETWORK = "base-sepolia" as const;
 const TREASURY_ACCOUNT = process.env.CDP_ACCOUNT_NAME || "reimburse-treasury";
@@ -61,6 +62,10 @@ export function usdcRecipient(employee: { payoutRail?: unknown; walletAddress?: 
 
 export async function payWithUsdc(p: { to: string; amount: number }): Promise<RailResult> {
   if (!isEvmAddress(p.to)) throw new Error(`bad USDC recipient: ${p.to}`);
+  if (isDemo() && !override) {
+    const hash = demoIds.baseTxHash();
+    return { externalId: hash, link: `https://sepolia.basescan.org/tx/${hash}` };
+  }
   const cdp = await getCdp();
   const treasury = await cdp.evm.getOrCreateAccount({ name: TREASURY_ACCOUNT });
   const { transactionHash } = await treasury.transfer({

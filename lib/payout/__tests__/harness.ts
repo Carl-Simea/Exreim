@@ -9,6 +9,7 @@ import { setSmsTransport } from "@/lib/notify/sms";
 import { resetDeps, setDeps } from "../deps";
 import { resetLedgerCache, type LedgerRow } from "../ledger";
 import { resetRebillCache } from "../rebill";
+import { resetTimingCache } from "../timing";
 import { setStripeClient } from "../stripe";
 import { setCdpClient } from "../usdc";
 import { setMonkFetch } from "@/lib/sponsors/monk";
@@ -39,7 +40,7 @@ export function setup(opts: { stripeFails?: number } = {}) {
   let failuresLeft = opts.stripeFails ?? 0;
   let receipt: Partial<Receipt> | Error = {};
 
-  for (const k of ["TWILIO_TOKEN", "TWILIO_SID", "TWILIO_NUMBER", "STRIPE_SECRET_KEY", "STRIPE_PAYOUT_DESTINATION", "PAYOUT_RAIL", "USDC_RECIPIENT", "PUBLIC_BASE_URL", "NEXT_PUBLIC_APP_URL", "APPROVE_API_TOKEN", "MONK_EXPORT_URL", "MONK_API_KEY", "MONK_AR_INVOICE_URL"]) {
+  for (const k of ["TWILIO_TOKEN", "TWILIO_SID", "TWILIO_NUMBER", "STRIPE_SECRET_KEY", "STRIPE_PAYOUT_DESTINATION", "PAYOUT_RAIL", "USDC_RECIPIENT", "PUBLIC_BASE_URL", "NEXT_PUBLIC_APP_URL", "APPROVE_API_TOKEN", "MONK_EXPORT_URL", "MONK_API_KEY", "MONK_AR_INVOICE_URL", "DEMO_MODE"]) {
     delete process.env[k];
   }
   process.env.MANAGER_PHONE = MANAGER_PHONE;
@@ -47,6 +48,7 @@ export function setup(opts: { stripeFails?: number } = {}) {
   resetDeps();
   resetLedgerCache();
   resetRebillCache();
+  resetTimingCache();
   setDeps({
     db: async () => db as unknown as Db,
     collections: async () => db.collections() as unknown as Collections,

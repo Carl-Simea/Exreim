@@ -13,6 +13,7 @@ import { deps } from "./deps";
 import { event, isDuplicateKey, ledger, newPayoutId, type PolicySnapshot } from "./ledger";
 import { payout, type PayoutResult } from "./index";
 import { handlePayoutResult } from "./outcomes";
+import { mark } from "./timing";
 
 /** used when the active policy doesn't set receiptRequiredOver */
 export const RECEIPT_OVER = 75;
@@ -31,6 +32,24 @@ export type ReceiptRequest = {
   createdAt: string;
   updatedAt: string;
 };
+
+/** Line items we already know for a charge (e.g. sent by checkout), so no photo is needed. */
+export type KnownItems = { transactionId: string; items: LineItem[]; source: "checkout"; createdAt: string };
+
+async function knownItems() {
+  const col = (await deps.db()).collection<KnownItems>("line_items");
+  await col.createIndex({ transactionId: 1 }, { unique: true }).catch(() => null);
+  return col;
+}
+
+export async function saveKnownItems(transactionId: string, items: LineItem[]) {
+  if (!items.length) return;
+  await (await knownItems()).updateOne(
+    { transactionId },
+    { $set: { items, source: "checkout" }, $setOnInsert: { createdAt: deps.now().toISOString() } },
+    { upsert: true },
+  );
+}
 
 export type ReimburseOutcome =
   | { outcome: "receipt_requested"; why: ReceiptRequest["why"] }
@@ -73,6 +92,10 @@ export async function waitingReceiptFor(employeeId: string) {
 
 /** Entry point once we know it's work. Asks for a receipt when policy needs one, else settles now. */
 export async function startReimbursement(tx: Transaction, employee: Emp): Promise<ReimburseOutcome> {
+  // itemized already (checkout sent the cart): that is the receipt
+  const known = await (await knownItems()).findOne({ transactionId: tx.id });
+  if (known?.items.length) return settle(tx, employee, known.items, true);
+
   const [pre, rules] = await Promise.all([deps.checkPolicy(policyTx(tx)), deps.getActiveRules()]);
   const why = receiptReason(tx, pre, rules.receiptRequiredOver ?? RECEIPT_OVER);
   if (why) {
@@ -92,6 +115,7 @@ export async function startReimbursement(tx: Transaction, employee: Emp): Promis
       throw e;
     }
     await sendSms(employee.phone, texts.askReceipt(tx.amount, tx.merchant));
+    await mark(tx.id, "receipt_requested");
     return { outcome: "receipt_requested", why };
   }
   return settle(tx, employee, [], false, pre);
@@ -118,6 +142,7 @@ export async function handleReceiptImage(employee: Emp, mediaUrl: string): Promi
     { returnDocument: "after" },
   );
   if (!claimed) return { outcome: "duplicate" };
+  await mark(claimed.transactionId, "receipt_received");
   const release = () =>
     reqs.updateOne({ transactionId: claimed.transactionId }, { $set: { status: "waiting", updatedAt: deps.now().toISOString() } });
 
@@ -166,6 +191,7 @@ export async function settle(
   const result = precomputed ?? (await deps.checkPolicy(policyTx(tx), items));
   // after a receipt arrives, "needs a receipt" is no longer a reason to hold it
   const flags = (result.flags ?? []).filter((f) => !(withReceipt && /receipt/i.test(f)));
+  await mark(tx.id, "policy_checked");
 
   const policy: PolicySnapshot = {
     requestedAmount: tx.amount,

@@ -6,6 +6,7 @@ import { deps } from "./deps";
 import { event, ledger, type LedgerRow } from "./ledger";
 import { execute, type PayoutResult } from "./index";
 import { markPaid } from "./outcomes";
+import { mark } from "./timing";
 
 export type DecideResult =
   | { ok: true; decision: "approved"; payout: PayoutResult }
@@ -48,6 +49,7 @@ export async function decide(payoutId: string, approve: boolean, by: string): Pr
     return { ok: false, error: `already ${current.status}`, status: 409, row: current };
   }
 
+  if (row.transactionId) await mark(row.transactionId, "manager_decided");
   const c = await deps.collections();
   const [employee, tx] = await Promise.all([
     c.employees.findOne({ id: row.employeeId }),

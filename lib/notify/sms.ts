@@ -1,5 +1,6 @@
 import twilio from "twilio";
 import { deps } from "@/lib/payout/deps";
+import { demoIds, isDemo } from "@/lib/payout/demo";
 import { texts, usd } from "./messages";
 
 export type WorkCheckTx = { merchant: string; amount: number };
@@ -44,6 +45,10 @@ export async function sendSms(to: string, body: string): Promise<SentSms> {
 async function deliver(to: string, body: string): Promise<SentSms> {
   try {
     if (override) return { to, body, ...(await override(to, body)), mocked: true };
+    if (isDemo()) {
+      console.log(`[sms:demo] -> ${to}: ${body}`);
+      return { to, body, sid: demoIds.twilioSid(), mocked: true };
+    }
     if (smsIsMocked()) {
       console.log(`[sms:mock] -> ${to}: ${body}`);
       return { to, body, sid: `mock_${Date.now()}`, mocked: true };

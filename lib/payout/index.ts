@@ -12,6 +12,7 @@ import {
 } from "./ledger";
 import { payWithStripe, stripeConfigured, type RailResult } from "./stripe";
 import { payWithUsdc, usdcRecipient } from "./usdc";
+import { mark } from "./timing";
 
 export type { LedgerRow, PolicySnapshot } from "./ledger";
 
@@ -160,6 +161,7 @@ export async function execute(payoutId: string): Promise<PayoutResult> {
       res = { externalId: `mock_${claimed.id}` };
     }
     const paidAt = deps.now().toISOString();
+    if (claimed.transactionId) await mark(claimed.transactionId, "payout_sent");
     const set = {
       status: "paid" as const,
       rail,
