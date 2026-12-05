@@ -134,8 +134,17 @@ export function ensureTimeSeries(db: Db): Promise<void> {
   return ensured;
 }
 
+/** Demo reset: drop and recreate the time-series collection, then backfill it. */
+export async function resetTimeSeries(db: Db, points: { at: Date; meta: ChargeEventMeta; amount: number }[]) {
+  await db.collection(EVENTS_COLLECTION).drop().catch(() => null);
+  ensured = null;
+  await ensureTimeSeries(db);
+  if (points.length) await db.collection(EVENTS_COLLECTION).insertMany(points.map((p) => ({ ...p })));
+}
+
 /** Best effort: analytics must never break a charge or a payout. */
 export async function recordChargeEvent(meta: ChargeEventMeta, amount: number, at: string | Date = new Date()) {
+  if (!process.env.MONGODB_URI) return; // unit tests / no db
   try {
     const db = await getDb();
     await ensureTimeSeries(db);
@@ -145,20 +154,26 @@ export async function recordChargeEvent(meta: ChargeEventMeta, amount: number, a
   }
 }
 
-export type HourBucket = { hour: string; charges: number; paid: number; paidAmount: number };
+export type ActivityBucket = { at: string; work: number; unsure: number; personal: number; paid: number; paidAmount: number };
 
-/** Charges scored + money paid back per hour since `since`, straight off the time-series collection. */
-export async function hourlyActivity(since: Date): Promise<HourBucket[]> {
+/**
+ * Charges scored (by tier) + money paid back per hour/day since `since`, straight off the
+ * time-series collection with $dateTrunc. Buckets with no activity are filled with zeros.
+ */
+export async function activity(since: Date, unit: "hour" | "day" = "day", tz = "America/New_York"): Promise<ActivityBucket[]> {
   const db = await getDb();
   await ensureTimeSeries(db);
+  const count = (tier: string) => ({ $sum: { $cond: [{ $and: [{ $eq: ["$meta.kind", "scored"] }, { $eq: ["$meta.tier", tier] }] }, 1, 0] } });
   const rows = await db
     .collection(EVENTS_COLLECTION)
-    .aggregate<{ _id: Date; charges: number; paid: number; paidAmount: number }>([
+    .aggregate<{ _id: Date; work: number; unsure: number; personal: number; paid: number; paidAmount: number }>([
       { $match: { at: { $gte: since } } },
       {
         $group: {
-          _id: { $dateTrunc: { date: "$at", unit: "hour", timezone: "America/New_York" } },
-          charges: { $sum: { $cond: [{ $eq: ["$meta.kind", "scored"] }, 1, 0] } },
+          _id: { $dateTrunc: { date: "$at", unit, timezone: tz } },
+          work: count("work"),
+          unsure: count("unsure"),
+          personal: count("personal"),
           paid: { $sum: { $cond: [{ $eq: ["$meta.kind", "paid"] }, 1, 0] } },
           paidAmount: { $sum: { $cond: [{ $eq: ["$meta.kind", "paid"] }, "$amount", 0] } },
         },
@@ -166,5 +181,23 @@ export async function hourlyActivity(since: Date): Promise<HourBucket[]> {
       { $sort: { _id: 1 } },
     ])
     .toArray();
-  return rows.map((r) => ({ hour: r._id.toISOString(), charges: r.charges, paid: r.paid, paidAmount: Math.round(r.paidAmount * 100) / 100 }));
+  const byKey = new Map(rows.map((r) => [r._id.getTime(), r]));
+  const step = unit === "hour" ? 3_600_000 : 86_400_000;
+  const first = rows[0]?._id.getTime();
+  const out: ActivityBucket[] = [];
+  if (first == null) return out;
+  // walk from the first bucket to now; DST shifts are absorbed by snapping to the nearest real bucket
+  for (let t = first; t <= Date.now(); t += step) {
+    const near = [...byKey.keys()].find((k) => Math.abs(k - t) < step / 2);
+    const r = near != null ? byKey.get(near) : undefined;
+    out.push({
+      at: new Date(near ?? t).toISOString(),
+      work: r?.work ?? 0,
+      unsure: r?.unsure ?? 0,
+      personal: r?.personal ?? 0,
+      paid: r?.paid ?? 0,
+      paidAmount: Math.round((r?.paidAmount ?? 0) * 100) / 100,
+    });
+  }
+  return out;
 }

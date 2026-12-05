@@ -100,13 +100,14 @@ export function StatusText({ status }: { status: string }) {
 
 export type Sponsor = "MongoDB" | "Gemini" | "Twilio" | "Stripe" | "Oasis" | "You.com" | "Cognee" | "Nimble" | "Archil" | "Monk";
 
-export function PoweredBy({ by, mock, className }: { by: Sponsor; mock?: boolean; className?: string }) {
+export function PoweredBy({ by, mock, label, className }: { by: Sponsor; mock?: boolean; label?: string; className?: string }) {
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-md border border-white/[0.06] bg-white/[0.02] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-500 ${className ?? ""}`}
-      title={mock ? `${by} (mock mode: no API key set)` : `Powered by ${by}`}
+      title={mock ? `${by} (mock mode: no API key set)` : `Powered by ${by}${label ? ` ${label}` : ""}`}
     >
       <span className="text-zinc-600">by</span> {by}
+      {label && <span className="normal-case tracking-normal text-zinc-600">{label}</span>}
       {mock && <span className="text-zinc-600">· mock</span>}
     </span>
   );
