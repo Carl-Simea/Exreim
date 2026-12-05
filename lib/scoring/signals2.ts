@@ -159,6 +159,35 @@ export function roleSignal(ctx: ScoringContext, m: MerchantInfo, cfg: ScoringCon
   return { key: "role", value: 0, weight: w, applicable: false };
 }
 
+// ---------- evidence guard ----------
+
+/**
+ * Merchant type and role are priors ("hotels are usually work"), not evidence about this charge, and a receipt
+ * proves the amount, not the purpose. Auto-approving needs at least one fact about *this* charge:
+ * a meeting with a place, a confirmed work trip, near the office in work hours, shipped to the office,
+ * the employee's own past answers, or earlier decisions on the same repeat purchase.
+ */
+export function hasDirectEvidence(breakdown: SignalResult[], learned?: "work" | "personal"): boolean {
+  if (learned === "work") return true;
+  const v = (k: SignalResult["key"]) => {
+    const s = breakdown.find((x) => x.key === k);
+    return s && s.applicable !== false ? s.value : 0;
+  };
+  const cal = breakdown.find((x) => x.key === "calendar");
+  // a flight on the calendar says where you were, not why: vacations have flights too
+  const calendarFact = v("calendar") >= 0.6 && !/\b(flight|fly|train to|amtrak)\b/i.test(cal?.ref ?? "");
+  const rec = breakdown.find((x) => x.key === "recurring");
+  return (
+    calendarFact ||
+    v("trip") >= 0.99 ||
+    v("office") >= 0.5 ||
+    v("shipping") >= 0.99 ||
+    (breakdown.find((x) => x.key === "receipt")?.items ?? 0) >= 0.6 ||
+    v("feedback") >= 0.7 ||
+    (v("recurring") >= 0.7 && /approved as work/.test(rec?.detail ?? ""))
+  );
+}
+
 // ---------- gift guard ----------
 
 export const GIFT_LIKE = new Set(["gifts", "retail", "clothing", "beauty", "alcohol", "gaming"]);
@@ -167,6 +196,12 @@ export const GIFT_LIKE = new Set(["gifts", "retail", "clothing", "beauty", "alco
  * Souvenirs bought on a trip (or near a meeting) look like work by time and place, but nobody should
  * auto-approve popcorn tins. If the only reason it's "work" is where/when it happened, cap it at unsure.
  */
+/** The receipt itself says it's mostly personal stuff: never auto-approve, whatever else matched. */
+export function personalBasket(breakdown: SignalResult[]): boolean {
+  const items = breakdown.find((x) => x.key === "receipt")?.items;
+  return items != null && items < 0.5;
+}
+
 export function giftGuard(m: MerchantInfo, breakdown: SignalResult[]): string | null {
   if (!GIFT_LIKE.has(m.category)) return null;
   const by = (k: SignalResult["key"]) => breakdown.find((s) => s.key === k);

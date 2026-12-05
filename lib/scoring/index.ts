@@ -2,7 +2,7 @@ import { DEFAULT_CONFIG } from "./config";
 import { getMemory, toFeedback } from "./memory";
 import { resolveMerchant, resolveMerchantSync } from "./merchant";
 import { allSignals } from "./signals";
-import { giftGuard } from "./signals2";
+import { giftGuard, hasDirectEvidence, personalBasket } from "./signals2";
 import { tagBillable } from "./clients";
 import { inferTrips } from "./trips";
 import type {
@@ -127,9 +127,17 @@ export function scoreTransaction(tx: Transaction, context: ScoringContext, opts:
     score = Math.min(score, Math.round((cfg.workThreshold - 0.001) * 1000) / 1000);
     tier = "unsure";
   }
+  // evidence guard: "hotels are usually work" alone never pays out
+  const priorOnly = !guard && tier === "work" && (!hasDirectEvidence(breakdown, learned) || personalBasket(breakdown));
+  if (priorOnly) {
+    score = Math.min(score, Math.round((cfg.workThreshold - 0.001) * 1000) / 1000);
+    tier = "unsure";
+  }
   const reason = guard
     ? `$${tx.amount.toFixed(2)} at ${m.name} looks like a gift or souvenir ${guard}, so it needs a quick yes or no before it's paid.`
-    : explainScore(tx, tier, breakdown, m, learned);
+    : priorOnly
+      ? `${explainScore(tx, "work", breakdown, m, learned).replace(/\.$/, "")}, but nothing on your calendar or trips ties this $${tx.amount.toFixed(2)} to work yet, so it needs a quick yes or no.`
+      : explainScore(tx, tier, breakdown, m, learned);
   const history = ctx.billingHistory?.filter((h) => h.merchant === m.name);
   const billable = tier === "personal" ? undefined : tagBillable(tx, ctx, breakdown, trips, tier, history) ?? undefined;
   return {

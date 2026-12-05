@@ -111,6 +111,7 @@ const TABLE: [RegExp, string, string][] = [
   [/\bMCDONALD/, "McDonald's", "fast food"],
   [/\bCHIPOTLE/, "Chipotle", "fast food"],
   [/\bSWEETGREEN/, "Sweetgreen", "fast food"],
+  [/\bDIG INN\b|\bDIG\b \d/, "Dig", "fast food"],
   [/\bSUBWAY\b/, "Subway", "fast food"],
   [/\bCHICK-?FIL-?A/, "Chick-fil-A", "fast food"],
   [/\bSHAKE SHACK/, "Shake Shack", "fast food"],
