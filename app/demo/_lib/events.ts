@@ -1,0 +1,88 @@
+/**
+ * Demo stage events: one per purchase, so the big screen can show the newest charge live.
+ * MongoDB `demoEvents` when configured (shared across serverless instances), memory otherwise.
+ */
+import type { Box, Excluded, LineItem } from "@/lib/policy/types";
+
+export type Scenario = "office" | "beer" | "giftcard" | "netflix" | "dinner";
+
+export type Signal = { label: string; note: string | null; lean: "work" | "personal" | "neutral"; strength: number };
+
+export type Outcome = {
+  kind: "paid" | "partial" | "blocked" | "personal" | "held" | "texted" | "pending";
+  paid: number;
+  title: string;
+  reason: string;
+  excluded: Excluded[];
+};
+
+export type Rebill = { client: string; invoice: string; amount: number; terms: string; live: boolean };
+
+export type DemoEvent = {
+  id: string;
+  scenario: Scenario;
+  startedAt: number;
+  finishedAt: number | null;
+  merchant: string;
+  amount: number;
+  items: (LineItem & { box?: Box })[];
+  signals: Signal[];
+  tier: "work" | "unsure" | "personal" | null;
+  score: number | null;
+  outcome: Outcome;
+  source: "live" | "local";
+  rebill: Rebill | null;
+  note: string | null;
+};
+
+type Doc = DemoEvent & { _id: string };
+
+const mem = globalThis as unknown as { __demoEvents?: Map<string, DemoEvent> };
+mem.__demoEvents ??= new Map();
+
+async function col() {
+  if (!process.env.MONGODB_URI) return null;
+  try {
+    const { getDb } = await import("@/lib/db");
+    return (await getDb()).collection<Doc>("demoEvents");
+  } catch (e) {
+    console.error("[demo] mongo unavailable", e);
+    return null;
+  }
+}
+
+export async function saveEvent(e: DemoEvent): Promise<void> {
+  mem.__demoEvents!.set(e.id, e);
+  try {
+    const c = await col();
+    if (c) await c.replaceOne({ _id: e.id }, e, { upsert: true });
+  } catch (err) {
+    console.error("[demo] save failed", err);
+  }
+}
+
+export async function latestEvents(n = 6): Promise<DemoEvent[]> {
+  let list: DemoEvent[] = [...mem.__demoEvents!.values()];
+  try {
+    const c = await col();
+    if (c) {
+      const docs = await c.find({}, { projection: { _id: 0 } }).sort({ startedAt: -1 }).limit(n).toArray();
+      const byId = new Map(list.map((e) => [e.id, e]));
+      for (const d of docs) byId.set(d.id, d);
+      list = [...byId.values()];
+    }
+  } catch (err) {
+    console.error("[demo] read failed", err);
+  }
+  return list.sort((a, b) => b.startedAt - a.startedAt).slice(0, n);
+}
+
+export async function resetEvents(): Promise<void> {
+  mem.__demoEvents!.clear();
+  try {
+    const c = await col();
+    if (c) await c.deleteMany({});
+  } catch (err) {
+    console.error("[demo] reset failed", err);
+  }
+}
