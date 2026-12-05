@@ -119,47 +119,47 @@ ${t(W / 2, H - 46, spec.thanks, 13, "middle", `fill="#7a7a7a"`)}
   return { name, label, category: spec.category, receipt, size: { width: W, height: H }, svg };
 }
 
-const CVS = build("cvs", "CVS run", {
-  merchant: "CVS Pharmacy",
+const CVS = build("cvs", "Pharmacy run", {
+  merchant: "Corner Pharmacy",
   category: "",
   lines: [
-    { code: "CHRMN ULTRA SFT 12PK", detail: "1 @ 14.20  #031700", item: { name: "Charmin Ultra Soft Toilet Paper 12pk", quantity: 1, price: 14.2, purpose: "work" } },
-    { code: "HP COPY PAPER 500CT", detail: "1 @ 10.99  #886112", item: { name: "HP Copy Paper 500 sheets", quantity: 1, price: 10.99, purpose: "work" } },
-    { code: "DURACELL AA 8PK", detail: "1 @ 8.99  #041333", item: { name: "Duracell AA batteries 8pk", quantity: 1, price: 8.99, purpose: "work" } },
-    { code: "H&S CLSC CLN SHMP 13.5", detail: "1 @ 6.49  #037000", item: { name: "Head & Shoulders Classic Clean Shampoo", quantity: 1, price: 6.49, purpose: "personal" } },
-    { code: "MARLBORO GOLD KS BOX", detail: "1 @ 12.85  ID VERIFIED", item: { name: "Marlboro Gold cigarettes", quantity: 1, price: 12.85, purpose: "personal" } },
+    { code: "ULTRA SOFT TP 12PK", detail: "1 @ 14.20  #031700", item: { name: "Ultra Soft Toilet Paper 12pk", quantity: 1, price: 14.2, purpose: "work" } },
+    { code: "COPY PAPER 500CT", detail: "1 @ 10.99  #886112", item: { name: "Copy Paper 500 sheets", quantity: 1, price: 10.99, purpose: "work" } },
+    { code: "AA BATTERIES 8PK", detail: "1 @ 8.99  #041333", item: { name: "AA batteries 8pk", quantity: 1, price: 8.99, purpose: "work" } },
+    { code: "CLASSIC SHAMPOO 13.5OZ", detail: "1 @ 6.49  #037000", item: { name: "Classic Clean Shampoo", quantity: 1, price: 6.49, purpose: "personal" } },
+    { code: "CIGARETTES KS BOX", detail: "1 @ 12.85  ID VERIFIED", item: { name: "Cigarettes, king size box", quantity: 1, price: 12.85, purpose: "personal" } },
   ],
   taxLabel: "NY TAX 6.250%",
   taxRate: 0.0625,
   tipRate: null,
-  logo: { text: "CVS pharmacy", size: 38, extra: `font-weight="700" fill="#cc0000" style="letter-spacing:-1px"` },
+  logo: { text: "Corner Pharmacy", size: 36, extra: `font-weight="700" fill="#0f766e" style="letter-spacing:-1px"` },
   header: ["STORE #4471  1 PENN PLAZA", "NEW YORK, NY 10119  (212) 555-0144"],
   meta: ["12/04/26  2:41 PM", "REG 03 TRN 8812"],
   card: "VISA ************4412",
-  footnote: "ExtraCare card #*****8830",
-  thanks: "THANK YOU. SHOP 24 HOURS AT CVS.COM",
+  footnote: "Rewards card #*****8830",
+  thanks: "THANK YOU FOR SHOPPING THE CORNER",
 });
 
 const DINNER = build("dinner", "Client dinner", {
-  merchant: "Carbone",
+  merchant: "Bayside Grill",
   // a restaurant charge: the card network's category is what puts it under meals
   category: "restaurant",
   lines: [
-    { code: "2 SPICY RIGATONI", detail: "2 @ 34.00", item: { name: "Spicy Rigatoni", quantity: 2, price: 68 } },
-    { code: "VEAL PARMESAN", detail: "1 @ 72.00", item: { name: "Veal Parmesan", quantity: 1, price: 72 } },
-    { code: "CAESAR ALLA ZZ", detail: "1 @ 24.00", item: { name: "Caesar salad", quantity: 1, price: 24 } },
+    { code: "2 GRILLED SALMON", detail: "2 @ 34.00", item: { name: "Grilled Salmon", quantity: 2, price: 68 } },
+    { code: "RIBEYE 24OZ SHARE", detail: "1 @ 72.00", item: { name: "Ribeye Steak for two", quantity: 1, price: 72 } },
+    { code: "CAESAR SALAD", detail: "1 @ 24.00", item: { name: "Caesar salad", quantity: 1, price: 24 } },
     { code: "BAROLO BTL 2017", detail: "1 @ 210.00  RED WINE", item: { name: "Barolo 2017 red wine (bottle)", quantity: 1, price: 210 } },
-    { code: "2 SAN PELLEGRINO 750", detail: "2 @ 9.00", item: { name: "Sparkling water", quantity: 2, price: 18 } },
+    { code: "2 SPARKLING WATER 750", detail: "2 @ 9.00", item: { name: "Sparkling water", quantity: 2, price: 18 } },
   ],
   taxLabel: "NY TAX 8.875%",
   taxRate: 0.08875,
   tipRate: 0.2,
-  logo: { text: "CARBONE", size: 40, extra: `font-weight="700" fill="#7a1c1c" style="letter-spacing:6px"` },
-  header: ["181 THOMPSON ST", "NEW YORK, NY 10012  (212) 555-0193"],
+  logo: { text: "BAYSIDE GRILL", size: 34, extra: `font-weight="700" fill="#b45309" style="letter-spacing:5px"` },
+  header: ["41 WATER ST", "NEW YORK, NY 10004  (212) 555-0193"],
   meta: ["12/03/26  8:52 PM", "TBL 14  GUESTS 2"],
   card: "AMEX ***********1009",
-  footnote: "SERVER: MARCO  CHK #20417",
-  thanks: "GRAZIE. SEE YOU NEXT TIME.",
+  footnote: "SERVER: DANA  CHK #20417",
+  thanks: "THANK YOU. SEE YOU NEXT TIME.",
 });
 
 const SAMPLES: Record<SampleName, Sample> = { cvs: CVS, dinner: DINNER };
@@ -170,10 +170,10 @@ export function getSample(name: SampleName = "cvs"): Sample {
 
 export const SAMPLE_RECEIPT: Receipt = CVS.receipt;
 export const SAMPLE_RECEIPT_SIZE = CVS.size;
-/** The CVS receipt as an SVG photo-ish scan. */
+/** The Corner Pharmacy receipt as an SVG photo-ish scan. */
 export const sampleReceiptSvg = (): string => CVS.svg();
 
 export const DINNER_RECEIPT: Receipt = DINNER.receipt;
 export const DINNER_RECEIPT_SIZE = DINNER.size;
-/** The Carbone client-dinner receipt as an SVG photo-ish scan. */
+/** The Bayside Grill client-dinner receipt as an SVG photo-ish scan. */
 export const dinnerReceiptSvg = (): string => DINNER.svg();

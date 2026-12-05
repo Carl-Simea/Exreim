@@ -9,6 +9,9 @@ export const metadata: Metadata = { title: "Scan to try · Exreim" };
 async function appUrl(): Promise<string> {
   const env = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
   if (env) return env.startsWith("http") ? env : `https://${env}`;
+  // on Vercel, always the production domain (a preview's QR would send judges to the preview)
+  const prod = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (prod) return `https://${prod.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? process.env.VERCEL_URL ?? "";
   const proto = h.get("x-forwarded-proto") ?? "https";
@@ -26,7 +29,7 @@ export default async function QrPage() {
         <p className="text-[12px] font-medium uppercase tracking-[0.16em] text-emerald-400/90">Live demo</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-zinc-50 sm:text-4xl">Buy something. Get paid back.</h1>
         <p className="mx-auto mt-3 max-w-sm text-[15px] leading-relaxed text-zinc-400">
-          Scan with your phone camera, buy office supplies at our demo Staples, and watch the reimbursement land in seconds.
+          Scan with your phone camera, buy something at one of our demo stores, and watch the reimbursement land in seconds.
         </p>
         <div className="mx-auto mt-8 w-full max-w-[360px] rounded-[28px] bg-white p-5 shadow-2xl shadow-emerald-500/10 ring-1 ring-white/10">
           <svg viewBox={`0 0 ${size} ${size}`} className="block h-auto w-full" shapeRendering="crispEdges" role="img" aria-label={`QR code for ${pretty}`}>

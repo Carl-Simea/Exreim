@@ -36,12 +36,12 @@ test("sample receipt: boxes are inside the image and don't overlap", () => {
   assert.equal(boxes.length, 5);
   for (const [y0, x0, y1, x1] of boxes) assert.ok(y0 >= 0 && x0 >= 0 && y1 <= 1000 && x1 <= 1000 && y1 > y0 && x1 > x0);
   for (let i = 1; i < boxes.length; i++) assert.ok(boxes[i][0] >= boxes[i - 1][2]);
-  assert.match(sampleReceiptSvg(), /^<svg[\s\S]*CVS pharmacy[\s\S]*<\/svg>$/);
+  assert.match(sampleReceiptSvg(), /^<svg[\s\S]*Corner Pharmacy[\s\S]*<\/svg>$/);
 });
 
 test("sample receipt: green for office lines, red for shampoo and cigarettes, reason attached", () => {
   const amount = SAMPLE_RECEIPT.total!;
-  const result = evaluate({ amount, merchant: "CVS Pharmacy", category: "" }, SAMPLE_RECEIPT.items, R, { hasReceipt: true });
+  const result = evaluate({ amount, merchant: "Corner Pharmacy", category: "" }, SAMPLE_RECEIPT.items, R, { hasReceipt: true });
   const v = itemVerdicts(SAMPLE_RECEIPT.items, result);
   assert.deepEqual(v.map((x) => x.verdict), ["approved", "approved", "approved", "excluded", "excluded"]);
   assert.equal(v[3].kind, "personal");

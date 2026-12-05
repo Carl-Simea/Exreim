@@ -20,10 +20,14 @@ const LEAN: Record<Signal["lean"], { dot: string; bar: string; text: string }> =
   neutral: { dot: "bg-zinc-500", bar: "bg-zinc-500", text: "text-zinc-400" },
 };
 
-const EMOJI: Record<DemoEvent["scenario"], string> = { office: "🧻", beer: "🍺", giftcard: "🎁", netflix: "📺", dinner: "🍝" };
+const EMOJI: Record<DemoEvent["scenario"], string> = { office: "🧻", supplies: "🖨️", dinner: "🍽️", bar: "🍸", beer: "🍺", giftcard: "🎁", netflix: "📺" };
 
-export default function Stage({ qr, initial, now, dinnerSize, warning }: { qr: { path: string; size: number; url: string }; initial: DemoEvent[]; now: number; dinnerSize: { width: number; height: number }; warning: string | null }) {
+export type StoreQr = { slug: string; name: string; hint: string; color: string; url: string; path: string; size: number };
+type Stats = { paidCount: number; paidTotal: number };
+
+export default function Stage({ qrs, initial, initialStats, now, dinnerSize, warning }: { qrs: StoreQr[]; initial: DemoEvent[]; initialStats: Stats; now: number; dinnerSize: { width: number; height: number }; warning: string | null }) {
   const [events, setEvents] = useState(initial);
+  const [stats, setStats] = useState(initialStats);
   const offset = useRef(now - Date.now()); // server clock minus this screen's clock
   const [busy, setBusy] = useState(false);
 
@@ -32,10 +36,11 @@ export default function Stage({ qr, initial, now, dinnerSize, warning }: { qr: {
     const tick = async () => {
       try {
         const r = await fetch("/demo/api/state", { cache: "no-store" });
-        const j = (await r.json()) as { now: number; events: DemoEvent[] };
-        if (!alive) return;
+        const j = (await r.json()) as { now: number; events: DemoEvent[] } & Partial<Stats>;
+        if (!alive || !Array.isArray(j.events)) return;
         offset.current = j.now - Date.now();
         setEvents(j.events);
+        if (typeof j.paidCount === "number") setStats({ paidCount: j.paidCount, paidTotal: j.paidTotal ?? 0 });
       } catch {
         /* keep the last frame */
       }
@@ -61,6 +66,12 @@ export default function Stage({ qr, initial, now, dinnerSize, warning }: { qr: {
   const reset = async () => {
     await fetch("/demo/api/reset", { method: "POST" });
     setEvents([]);
+    try {
+      const j = (await (await fetch("/demo/api/state", { cache: "no-store" })).json()) as Stats;
+      setStats({ paidCount: j.paidCount, paidTotal: j.paidTotal });
+    } catch {
+      /* next tick */
+    }
   };
 
   return (
@@ -71,22 +82,41 @@ export default function Stage({ qr, initial, now, dinnerSize, warning }: { qr: {
           ⚠ {warning}
         </a>
       )}
-      <div className="relative grid min-h-full grid-cols-1 gap-8 p-5 pb-14 lg:h-full lg:grid-cols-[minmax(320px,26vw)_1fr] lg:gap-[2.5vw] lg:p-[2.5vw]">
+      <div className="relative grid min-h-full grid-cols-1 gap-8 p-5 pb-14 lg:h-full lg:grid-cols-[minmax(360px,30vw)_1fr] lg:gap-[2.5vw] lg:p-[2.5vw]">
         {/* left: QR */}
         <aside className="flex min-h-0 flex-col">
           <p className="text-[clamp(12px,0.9vw,18px)] font-medium uppercase tracking-[0.2em] text-emerald-400">Live demo</p>
-          <h1 className="mt-2 text-[clamp(28px,2.6vw,56px)] font-semibold leading-[1.05] tracking-tight">Buy something. Get paid back before you put your phone away.</h1>
-          <div className="mt-[2vw] rounded-[2vw] bg-white p-[1.4vw] shadow-[0_0_80px_rgba(52,211,153,0.15)]">
-            <svg viewBox={`0 0 ${qr.size} ${qr.size}`} className="block h-auto w-full" shapeRendering="crispEdges" role="img" aria-label={`QR code for ${qr.url}`}>
-              <rect width={qr.size} height={qr.size} fill="#fff" />
-              <path d={qr.path} fill="#09090b" />
-            </svg>
+          <h1 className="mt-2 text-[clamp(26px,2.3vw,50px)] font-semibold leading-[1.05] tracking-tight">Pay with your card. Get paid back before you put your phone away.</h1>
+          <div data-testid="paid-counter" className="mt-[1.4vw] flex items-baseline gap-3 rounded-2xl bg-emerald-400/[0.07] px-4 py-3 ring-1 ring-inset ring-emerald-300/20">
+            <motion.span key={stats.paidCount} initial={{ scale: 1.25, color: "#a7f3d0" }} animate={{ scale: 1, color: "#6ee7b7" }} className="font-mono text-[clamp(30px,2.8vw,60px)] font-semibold leading-none tabular-nums">
+              {stats.paidCount}
+            </motion.span>
+            <span className="text-[clamp(13px,1vw,20px)] text-zinc-300">
+              paid back · <span className="tabular-nums text-zinc-100">{usd(stats.paidTotal)}</span>
+            </span>
           </div>
-          <p className="mt-3 text-center font-mono text-[clamp(12px,0.9vw,18px)] text-zinc-400">{qr.url.replace(/^https?:\/\//, "")}</p>
-          <p className="mt-1 text-center text-[clamp(12px,0.85vw,17px)] text-zinc-500">Any phone number works. Then try to sneak one past it.</p>
-          <div className="mt-auto flex items-center gap-3 pt-6">
+          <p className="mt-[1.4vw] text-[clamp(12px,0.85vw,17px)] uppercase tracking-[0.18em] text-zinc-500">Scan a store</p>
+          <div data-testid="store-qrs" className="mt-2 grid grid-cols-2 gap-[1vw]">
+            {qrs.map((q) => (
+              <a key={q.slug} href={q.url} data-testid="store-qr" data-url={q.url} className="group flex min-w-0 flex-col items-center rounded-2xl bg-white/[0.03] p-[0.7vw] ring-1 ring-inset ring-white/[0.07] transition hover:bg-white/[0.06]">
+                <div className="aspect-square w-full max-w-[21vh] rounded-xl bg-white p-[0.5vw]" style={{ boxShadow: `0 0 40px ${q.color}33` }}>
+                  <svg viewBox={`0 0 ${q.size} ${q.size}`} className="block h-full w-full" shapeRendering="crispEdges" role="img" aria-label={`QR code for ${q.name}: ${q.url}`}>
+                    <rect width={q.size} height={q.size} fill="#fff" />
+                    <path d={q.path} fill="#09090b" />
+                  </svg>
+                </div>
+                <p className="mt-2 flex w-full items-center justify-center gap-1.5 text-center text-[clamp(13px,1vw,20px)] font-semibold leading-tight text-zinc-100">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: q.color }} />
+                  <span className="truncate">{q.name}</span>
+                </p>
+                <p className="w-full truncate text-center text-[clamp(11px,0.75vw,15px)] text-zinc-500">{q.hint}</p>
+              </a>
+            ))}
+          </div>
+          <p className="mt-3 text-center font-mono text-[clamp(11px,0.8vw,16px)] text-zinc-500">{(qrs[0]?.url ?? "").replace(/^https?:\/\//, "").replace(/\/[^/]*$/, "/…")}</p>
+          <div className="mt-auto flex items-center gap-3 pt-4">
             <button onClick={dinner} disabled={busy} className="rounded-xl bg-white/[0.06] px-4 py-2.5 text-[clamp(13px,0.9vw,18px)] text-zinc-100 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.1] disabled:opacity-50">
-              🍝 Client dinner example
+              🍽️ Client dinner example
             </button>
           </div>
         </aside>
@@ -161,7 +191,7 @@ function Waiting() {
       <div className="text-center">
         <div className="mx-auto h-4 w-4 animate-ping rounded-full bg-emerald-400" />
         <p className="mt-6 text-[clamp(24px,2.4vw,48px)] font-semibold tracking-tight text-zinc-300">Waiting for the first purchase…</p>
-        <p className="mt-2 text-[clamp(14px,1.1vw,22px)] text-zinc-500">Scan the code and buy something at our demo CVS.</p>
+        <p className="mt-2 text-[clamp(14px,1.1vw,22px)] text-zinc-500">Scan a store and pay with your card.</p>
       </div>
     </motion.div>
   );
@@ -181,7 +211,7 @@ function Stopwatch({ ev, offset }: { ev: DemoEvent; offset: React.RefObject<numb
   return (
     <div>
       <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">{label}</p>
-      <p className={`font-mono text-[clamp(56px,6.2vw,140px)] font-semibold leading-none tabular-nums tracking-tight ${ev.finishedAt ? "text-zinc-50" : "text-emerald-300"}`}>
+      <p data-testid="stopwatch" className={`font-mono text-[clamp(56px,6.2vw,140px)] font-semibold leading-none tabular-nums tracking-tight ${ev.finishedAt ? "text-zinc-50" : "text-emerald-300"}`}>
         {String(Math.floor(s / 60)).padStart(2, "0")}:{String(s % 60).padStart(2, "0")}
         <span className="text-[0.5em] text-zinc-500">.{String(Math.floor((ms % 1000) / 10)).padStart(2, "0")}</span>
       </p>
@@ -292,7 +322,7 @@ function DinnerPanel({ ev, size, delay }: { ev: DemoEvent; size: { width: number
       </div>
       <div className="relative mx-auto shrink-0 overflow-hidden rounded-2xl" style={{ aspectRatio: `${size.width} / ${size.height}`, width: `min(100%, calc(28vh * ${(size.width / size.height).toFixed(4)}))` }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- code-drawn svg route */}
-        <img src="/demo/dinner.svg" alt="Carbone receipt" className="absolute inset-0 h-full w-full" />
+        <img src="/demo/dinner.svg" alt="Bayside Grill receipt" className="absolute inset-0 h-full w-full" />
         {ev.items.map((it, i) => {
           if (!it.box) return null;
           const [y0, x0, y1, x1] = it.box;

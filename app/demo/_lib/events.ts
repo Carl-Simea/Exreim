@@ -4,7 +4,7 @@
  */
 import type { Box, Excluded, LineItem } from "@/lib/policy/types";
 
-export type Scenario = "office" | "beer" | "giftcard" | "netflix" | "dinner";
+export type Scenario = "office" | "supplies" | "dinner" | "bar" | "beer" | "giftcard" | "netflix";
 
 export type Signal = { label: string; note: string | null; lean: "work" | "personal" | "neutral"; strength: number };
 
@@ -115,6 +115,37 @@ async function withMessages(e: DemoEvent, i: number, all: DemoEvent[]): Promise<
   }
 }
 
+/** One charge, fresh (payout picked up, messages attached). For the buyer's confirmation screen. */
+export async function getEvent(id: string): Promise<DemoEvent | null> {
+  let e: DemoEvent | null = mem.__demoEvents!.get(id) ?? null;
+  try {
+    const c = await col();
+    if (c) {
+      const d = await c.findOne({ _id: id }, { projection: { _id: 0 } });
+      if (d) e = d;
+    }
+  } catch (err) {
+    console.error("[demo] read failed", err);
+  }
+  if (!e) return null;
+  return withMessages(await refresh(e), 0, [e]);
+}
+
+/** Paid-back counter for the big screen: every reimbursement that's actually been paid. */
+let statsCache: { at: number; v: { paidCount: number; paidTotal: number } } | null = null;
+export async function paidStats(): Promise<{ paidCount: number; paidTotal: number }> {
+  if (statsCache && Date.now() - statsCache.at < 1500) return statsCache.v;
+  try {
+    const { deps } = await import("@/lib/payout/deps");
+    const rows = await (await deps.db()).collection("payouts").find({ status: "paid" }, { projection: { amount: 1 } }).toArray();
+    const v = { paidCount: rows.length, paidTotal: Math.round(rows.reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100 };
+    statsCache = { at: Date.now(), v };
+    return v;
+  } catch {
+    return statsCache?.v ?? { paidCount: 0, paidTotal: 0 };
+  }
+}
+
 /** A "texted" charge is finished by the employee's Y (or N): pick up the payout the pipeline wrote. */
 async function refresh(e: DemoEvent): Promise<DemoEvent> {
   if (e.outcome.kind !== "texted" || !e.txId) return e;
@@ -163,6 +194,7 @@ async function refresh(e: DemoEvent): Promise<DemoEvent> {
 
 export async function resetEvents(): Promise<void> {
   mem.__demoEvents!.clear();
+  statsCache = null;
   try {
     const c = await col();
     if (c) await c.deleteMany({});

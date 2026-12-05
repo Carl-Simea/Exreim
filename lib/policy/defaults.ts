@@ -43,7 +43,7 @@ export const DEFAULT_RULES: PolicyRules = {
     },
     {
       name: "supplies",
-      keywords: ["office supplies", "staples", "office depot", "cvs", "walgreens", "pharmacy", "duane reade", "supplies"],
+      keywords: ["office supplies", "paperline", "corner pharmacy", "staples", "office depot", "walgreens", "pharmacy", "duane reade", "supplies"],
       limit: 100,
       limitType: "per_transaction",
       perDiem: null,

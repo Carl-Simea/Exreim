@@ -55,6 +55,11 @@ export function categoryWorkScore(category: string): number {
 
 // [pattern on raw uppercased descriptor, merchant name, category]
 const TABLE: [RegExp, string, string][] = [
+  // the demo's fictional stores
+  [/\bCORNER PHARMACY/, "Corner Pharmacy", "pharmacy"],
+  [/\bPAPERLINE/, "Paperline Office Supply", "office supplies"],
+  [/\bBAYSIDE GRILL/, "Bayside Grill", "restaurant"],
+  [/\bNIGHT OWL BAR/, "Night Owl Bar", "bar"],
   // airlines
   [/\bDELTA\b/, "Delta Air Lines", "airline"],
   [/\bUNITED( AIR| \d|AIRLINES|$)/, "United Airlines", "airline"],
