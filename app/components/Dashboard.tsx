@@ -280,7 +280,7 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
           {tab === "feed" && (
             <div className="space-y-4">
               <ActivityChart data={data.activity} />
-              {data.latency && <LatencyPanel initial={data.latency} pollMs={0} />}
+              <LatencyPanel initial={data.latency} pollMs={3000} />
               {data.moneyFlow && <MoneyFlowPanel initial={data.moneyFlow} pollMs={0} />}
               <LiveFeed feed={data.feed} oasisLive={data.oasis === "rofl"} />
               <ClientGraphPanel />

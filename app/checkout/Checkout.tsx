@@ -20,6 +20,8 @@ import { usd } from "@/lib/format";
  */
 
 const MERCHANT = "Staples";
+// seeded NYC office (lib/seed.ts OFFICE)
+const DEMO_OFFICE = { lat: 40.7549, lng: -73.984 };
 const TAX_RATE = 0.0625;
 
 type Item = { id: string; name: string; detail: string; price: number; emoji: string; tint: string };
@@ -103,6 +105,11 @@ export default function Checkout() {
           merchant: MERCHANT,
           category: "office_supplies",
           amount: total,
+          // the demo store is next to the office, bought right now
+          lat: DEMO_OFFICE.lat,
+          lng: DEMO_OFFICE.lng,
+          timestamp: new Date().toISOString(),
+          demo: true,
           amountCents: Math.round(total * 100),
           subtotal,
           tax,

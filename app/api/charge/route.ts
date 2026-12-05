@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
-import type { Transaction } from "@/lib/types";
+import type { Employee, Transaction } from "@/lib/types";
 import { scoreTransaction } from "@/lib/scoring";
 import { explainTransaction } from "@/lib/scoring/explain";
 import { sendWorkCheck } from "@/lib/notify/sms";
@@ -14,6 +14,26 @@ import { recordChargeEvent } from "@/lib/sponsors/mongodb-live";
 import { confidentialScore, PRIVATE_REASON, redactTransaction } from "@/lib/sponsors/oasis";
 
 export const runtime = "nodejs";
+
+// middle of the unsure band (tuned thresholds 0.44..0.49)
+const DEMO_UNSURE_SCORE = 0.465;
+
+async function createDemoEmployee(c: Awaited<ReturnType<typeof deps.collections>>, phone: string): Promise<Employee | null> {
+  const template = await c.employees.findOne({ id: process.env.DEMO_EMPLOYEE_ID ?? "emp_priya" }, { projection: { _id: 0 } });
+  if (!template) return null;
+  const emp: Employee = {
+    ...template,
+    id: `emp_demo_${phone.replace(/[^0-9]/g, "")}`,
+    name: `Guest ${phone.slice(-4)}`,
+    phone,
+  };
+  try {
+    await c.employees.insertOne({ ...emp });
+  } catch {
+    // raced with another request for the same phone
+  }
+  return (await c.employees.findOne({ phone })) ?? emp;
+}
 export const dynamic = "force-dynamic";
 
 const EXPLAIN_BUDGET_MS = 1200;
@@ -27,6 +47,8 @@ const ChargeBody = z.object({
   lat: z.coerce.number().optional(),
   lng: z.coerce.number().optional(),
   timestamp: z.string().optional(),
+  // demo checkout: in DEMO_MODE the charge always lands in "unsure" so the Y/N text fires
+  demo: z.boolean().optional(),
   // itemized carts (e.g. /checkout) count as the receipt: no photo needed
   items: z
     .array(
@@ -54,9 +76,10 @@ export async function POST(req: Request) {
   }
 
   const c = await deps.collections();
-  let employee = await c.employees.findOne({ phone: body.phone });
-  // DEMO_MODE: a judge typing their own number at /checkout gets scored as the demo employee
-  if (!employee && isDemo()) employee = await c.employees.findOne({ id: process.env.DEMO_EMPLOYEE_ID ?? "emp_priya" });
+  let employee: Employee | null = await c.employees.findOne({ phone: body.phone });
+  // demo checkout / DEMO_MODE: any phone works. An unknown number becomes a demo employee at the demo
+  // employee's office, so texts go to (and Y replies come from) that phone.
+  if (!employee && (isDemo() || body.demo)) employee = await createDemoEmployee(c, body.phone);
   if (!employee) return NextResponse.json({ error: `no employee with phone ${body.phone}` }, { status: 404 });
 
   const tx: Transaction = {
@@ -87,6 +110,12 @@ export async function POST(req: Request) {
     ];
   }
   const score = scoreTransaction(tx, ctx);
+  // demo checkout in DEMO_MODE: always ask, so the live demo shows the text -> Y -> paid loop every time
+  if (isDemo() && body.demo && score.tier !== "unsure") {
+    score.tier = "unsure";
+    score.score = DEMO_UNSURE_SCORE;
+    score.reason = `$${tx.amount.toFixed(2)} at ${tx.merchant}: office supplies, but not every item is clearly for work. Was this a work expense?`;
+  }
   // gemini rewrites the reason for "unsure" charges. Capped so a slow model can't eat the
   // "paid back in under 5s" budget; skipped in demo mode. The template reason is the fallback.
   if (!isDemo() && score.tier === "unsure") {

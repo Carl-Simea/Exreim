@@ -213,7 +213,10 @@ export async function settle(
   };
   const reason = `${result.category ?? tx.category} at ${tx.merchant}`;
 
-  if (result.approvedAmount <= 0) {
+  // money moves only when the policy says so: allowed === true. A "flagged" result whose only flags were
+  // about the receipt (now attached) counts as allowed; any other not-allowed result goes to a manager.
+  const allowed = result.allowed === true || (result.status === "flagged" && flags.length === 0 && withReceipt);
+  if (result.approvedAmount <= 0 || result.status === "rejected") {
     // still goes in the ledger, so every decision about money is auditable
     const now = deps.now().toISOString();
     try {
@@ -244,7 +247,9 @@ export async function settle(
     transactionId: tx.id,
     reason: `${reason}: ${result.message}`,
     policy,
-    ...(flags.length ? { requireApproval: flags.join("; ") } : {}),
+    ...(flags.length || !allowed
+      ? { requireApproval: flags.join("; ") || `policy did not allow auto-pay (${result.status}): ${result.reason}` }
+      : {}),
   });
   if (res.duplicate) return { outcome: "duplicate" };
   await handlePayoutResult(res, tx, employee);

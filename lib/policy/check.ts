@@ -1,3 +1,4 @@
+import { isDemo } from "@/lib/payout/demo";
 /**
  * checkPolicy: the entry point other agents call.
  *
@@ -55,7 +56,8 @@ const within = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
  */
 async function checkLive(tx: PolicyTx, lineItems?: LineItem[]): Promise<PolicyResult> {
   const [policy, rates] = await Promise.all([getActivePolicy(), getCachedPerDiemRates().catch(() => null)]);
-  const rules = policy.rules;
+  // DEMO_MODE: the demo runs on a Saturday; don't send every charge to a manager for the weekend rule
+  const rules: PolicyRules = isDemo() ? { ...policy.rules, weekend: "allow" } : policy.rules;
   let ctx: PolicyContext = { perDiemRates: rates?.rates };
 
   if (process.env.MONGODB_URI && tx.employeeId) {
