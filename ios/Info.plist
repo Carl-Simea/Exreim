@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSAppTransportSecurity</key>
+  <dict><key>NSAllowsLocalNetworking</key><true/></dict>
+  <key>NSCameraUsageDescription</key>
+  <string>The camera scans your receipts.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Connects to the reimbursement server on your network.</string>
+</dict>
+</plist>

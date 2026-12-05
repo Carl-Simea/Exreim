@@ -54,48 +54,34 @@ export function Ticker({
 }
 
 const TIER: Record<Tier, { label: string; cls: string; dot: string }> = {
-  work: { label: "Work", cls: "text-emerald-300 bg-emerald-400/10 ring-emerald-400/25", dot: "bg-emerald-400" },
-  unsure: { label: "Unsure", cls: "text-amber-200 bg-amber-300/10 ring-amber-300/25", dot: "bg-amber-300" },
-  personal: { label: "Personal", cls: "text-zinc-400 bg-white/[0.04] ring-white/10", dot: "bg-zinc-500" },
+  work: { label: "Work", cls: "text-emerald-300", dot: "bg-emerald-400" },
+  unsure: { label: "Unsure", cls: "text-amber-300", dot: "bg-amber-300" },
+  personal: { label: "Personal", cls: "text-zinc-400", dot: "bg-zinc-500" },
 };
 
 export function TierTag({ tier }: { tier: Tier | null }) {
-  if (!tier) {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium text-zinc-500 ring-1 ring-inset ring-white/10">
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-zinc-500" />
-        Scoring
-      </span>
-    );
-  }
-  const t = TIER[tier];
+  const t = tier ? TIER[tier] : { label: "Scoring", cls: "text-zinc-400", dot: "animate-pulse bg-zinc-500" };
   return (
-    <motion.span
-      key={tier}
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.35 }}
-      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${t.cls}`}
-    >
-      <span className={`h-1.5 w-1.5 rounded-full ${t.dot}`} />
+    <span className={`inline-flex items-center gap-1.5 text-[13px] font-medium ${t.cls}`}>
+      <span className={`h-2 w-2 rounded-full ${t.dot}`} />
       {t.label}
-    </motion.span>
+    </span>
   );
 }
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   paid: { label: "Paid", cls: "text-emerald-300" },
   needs_approval: { label: "Needs approval", cls: "text-sky-300" },
-  unsure: { label: "Asked employee", cls: "text-amber-200" },
+  unsure: { label: "Asked by text", cls: "text-amber-300" },
   rejected: { label: "Rejected", cls: "text-rose-300" },
   personal: { label: "Personal", cls: "text-zinc-500" },
-  work: { label: "Approved", cls: "text-emerald-300/80" },
+  work: { label: "Approved", cls: "text-emerald-300" },
   new: { label: "Scoring", cls: "text-zinc-500" },
 };
 
 export function StatusText({ status }: { status: string }) {
   const s = STATUS[status] ?? { label: status, cls: "text-zinc-400" };
-  return <span className={`text-xs ${s.cls}`}>{s.label}</span>;
+  return <span className={`text-[13px] ${s.cls}`}>{s.label}</span>;
 }
 
 export type Sponsor = "MongoDB" | "Gemini" | "Twilio" | "Stripe" | "Oasis" | "You.com" | "Cognee" | "Nimble" | "Archil" | "Monk";
@@ -103,29 +89,46 @@ export type Sponsor = "MongoDB" | "Gemini" | "Twilio" | "Stripe" | "Oasis" | "Yo
 export function PoweredBy({ by, mock, label, className }: { by: Sponsor; mock?: boolean; label?: string; className?: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md border border-white/[0.06] bg-white/[0.02] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-500 ${className ?? ""}`}
+      className={`text-[12px] text-zinc-600 ${className ?? ""}`}
       title={mock ? `${by} (mock mode: no API key set)` : `Powered by ${by}${label ? ` ${label}` : ""}`}
     >
-      <span className="text-zinc-600">by</span> {by}
-      {label && <span className="normal-case tracking-normal text-zinc-600">{label}</span>}
-      {mock && <span className="text-zinc-600">· mock</span>}
+      {by}
+      {label && ` ${label}`}
+      {mock && " (mock)"}
     </span>
   );
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <div className={`rounded-2xl border border-white/[0.06] bg-[#0f1013] shadow-[0_1px_0_0_rgba(255,255,255,0.03)_inset] ${className ?? ""}`}>
-      {children}
-    </div>
-  );
+  return <div className={`rounded-[20px] bg-zinc-900 ${className ?? ""}`}>{children}</div>;
 }
 
 export function Empty({ title, hint }: { title: string; hint?: string }) {
   return (
-    <div className="px-6 py-16 text-center">
-      <p className="text-sm text-zinc-300">{title}</p>
-      {hint && <p className="mt-1 text-sm text-zinc-500">{hint}</p>}
+    <div className="px-6 py-14 text-center">
+      <p className="text-[17px] font-semibold text-zinc-200">{title}</p>
+      {hint && <p className="mt-1 text-[15px] text-zinc-500">{hint}</p>}
     </div>
+  );
+}
+
+const GLYPHS: { match: RegExp; tint: string; d: string }[] = [
+  { match: /ride|taxi|transport|car|parking|gas|fuel|transit/i, tint: "#0a84ff", d: "M5 16v2M19 16v2M4 16h16v-4l-2-5H6l-2 5v4zM4 12h16M7.5 14h.01M16.5 14h.01" },
+  { match: /restaurant|meal|food|dining|coffee|cafe|bar|grocer/i, tint: "#ff9f0a", d: "M7 3v7a2 2 0 002 2v9M11 3v7a2 2 0 01-2 2M9 3v6M17 21V3c-2 1-3 4-3 7v3h3" },
+  { match: /flight|air|travel/i, tint: "#64d2ff", d: "M3 13l18-8-8 18-2-8-8-2z" },
+  { match: /hotel|lodging/i, tint: "#bf5af2", d: "M3 19V6M3 15h18v4M3 11h13a5 5 0 015 4M7.5 9h.01" },
+  { match: /stream|entertain|subscri|software|saas/i, tint: "#ff375f", d: "M4 6h16v12H4zM10 9l5 3-5 3z" },
+  { match: /pharm|retail|shop|office|supplies|store/i, tint: "#30d158", d: "M5 8h14l-1 12H6L5 8zM9 8V6a3 3 0 016 0v2" },
+];
+
+/** Round category symbol, so a row is recognisable before it is read. */
+export function CategoryIcon({ category, size = 40 }: { category: string; size?: number }) {
+  const g = GLYPHS.find((x) => x.match.test(category)) ?? { tint: "#8e8e93", d: "M3 7h18v11H3zM3 11h18" };
+  return (
+    <span aria-hidden className="grid shrink-0 place-items-center rounded-full" style={{ width: size, height: size, background: `${g.tint}26`, color: g.tint }}>
+      <svg viewBox="0 0 24 24" width={size * 0.52} height={size * 0.52} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+        <path d={g.d} />
+      </svg>
+    </span>
   );
 }

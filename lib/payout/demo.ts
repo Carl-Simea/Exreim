@@ -5,7 +5,9 @@
 //
 // Texts still land in the `messages` collection, so the dashboard's phone view shows them.
 
-export const isDemo = () => /^(1|true|yes|on)$/i.test(process.env.DEMO_MODE ?? "");
+// On Vercel the deploy is the live demo, so DEMO_MODE defaults to on there (set DEMO_MODE=false to go real).
+// Locally and in tests it stays off unless set.
+export const isDemo = () => /^(1|true|yes|on)$/i.test(process.env.DEMO_MODE ?? (process.env.VERCEL ? "true" : ""));
 
 const ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const HEX = "0123456789abcdef";

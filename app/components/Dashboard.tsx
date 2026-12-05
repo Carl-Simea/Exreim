@@ -1,12 +1,13 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, MotionConfig } from "framer-motion";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import type { DashboardData, Stats } from "@/lib/dashboard";
-import { duration } from "@/lib/format";
+import type { DashboardData, FeedItem, Stats } from "@/lib/dashboard";
+import { clockTime, duration, usd } from "@/lib/format";
 import { prepareSimulation, resetDemo } from "../actions";
-import { Card, Ticker } from "./ui";
+import { Card, CategoryIcon, Ticker, TimeAgo } from "./ui";
 import { Approvals, EmployeeView, LiveFeed } from "./views";
 import MoneyFlowPanel from "./MoneyFlowPanel";
 import ClientGraphPanel from "./ClientGraphPanel";
@@ -85,42 +86,94 @@ function useLiveUpdates(): LiveMode {
   return mode;
 }
 
-function StatCards({ s }: { s: Stats }) {
-  const cards = [
-    {
-      label: "Paid back today",
-      node: <Ticker value={s.paidToday} />,
-      sub: `${s.paidTodayCount} ${s.paidTodayCount === 1 ? "reimbursement" : "reimbursements"}`,
-      accent: true,
-    },
-    {
-      label: "Avg time to reimburse",
-      node: s.avgSecondsToReimburse == null ? <span>–</span> : <Ticker value={s.avgSecondsToReimburse} format={duration} />,
-      sub: "charge to money in account",
-    },
-    {
-      label: "Auto-handled",
-      node: s.autoHandledPct == null ? <span>–</span> : <Ticker value={s.autoHandledPct} format={(n) => `${Math.round(n)}%`} />,
-      sub: `of ${s.chargesToday} charges today, no human`,
-    },
-    {
-      label: "Questions asked",
-      node: <Ticker value={s.questionsAsked} format={(n) => String(Math.round(n))} />,
-      sub: "one-tap texts to employees",
-    },
-  ];
+function Summary({ s }: { s: Stats }) {
+  const n = s.paidTodayCount;
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {cards.map((c) => (
-        <Card key={c.label} className={`p-5 ${c.accent ? "border-emerald-400/20 bg-gradient-to-b from-emerald-400/[0.07] to-transparent" : ""}`}>
-          <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">{c.label}</p>
-          <div className={`mt-3 text-2xl font-semibold tracking-tight sm:text-[32px] ${c.accent ? "text-emerald-300" : "text-zinc-100"}`}>
-            {c.node}
-          </div>
-          <p className="mt-1.5 text-xs text-zinc-500">{c.sub}</p>
-        </Card>
-      ))}
+    <div>
+      <p className="text-[19px] font-semibold text-zinc-400">Paid back today</p>
+      <div className="mt-1 text-[64px] font-semibold leading-none tracking-[-0.035em] sm:text-[88px]">
+        <Ticker value={s.paidToday} />
+      </div>
+      <p className="mt-4 max-w-md text-[17px] leading-relaxed text-zinc-400">
+        {n} {n === 1 ? "reimbursement" : "reimbursements"}
+        {s.avgSecondsToReimburse != null && <>, <b className="font-semibold text-zinc-100">{duration(s.avgSecondsToReimburse)}</b> on average</>}.{" "}
+        {s.autoHandledPct != null && <><b className="font-semibold text-zinc-100">{s.autoHandledPct}%</b> of {s.chargesToday} charges needed no one. </>}
+        {s.questionsAsked} {s.questionsAsked === 1 ? "question" : "questions"} sent by text.
+      </p>
     </div>
+  );
+}
+
+type Step = { title: string; detail: React.ReactNode; color: string; done: boolean };
+
+function steps(r: FeedItem): Step[] {
+  const green = "#30d158", amber = "#ffd60a", blue = "#0a84ff", gray = "#8e8e93", red = "#ff453a";
+  const decided: Step = !r.tier
+    ? { title: "Deciding", detail: "Agent is scoring", color: gray, done: false }
+    : r.tier === "work"
+      ? { title: "Work", detail: "Recognised as expense", color: green, done: true }
+      : r.tier === "unsure"
+        ? { title: "Unsure", detail: "Employee decides", color: amber, done: true }
+        : { title: "Personal", detail: "Left alone", color: gray, done: true };
+  const wait = r.paidAt && r.decidedAt ? (new Date(r.paidAt).getTime() - new Date(r.decidedAt).getTime()) / 1000 : null;
+  const money: Step = r.paidAt
+    ? { title: "Paid", detail: wait != null && wait > 0 ? `${duration(wait)} after deciding` : "Reimbursed", color: green, done: true }
+    : r.status === "needs_approval"
+      ? { title: "On hold", detail: "Waiting for a manager", color: blue, done: false }
+      : r.status === "unsure"
+        ? { title: "Asked", detail: "Waiting for a reply", color: amber, done: false }
+        : r.status === "personal"
+          ? { title: "No payout", detail: "Nothing to pay", color: gray, done: true }
+          : r.status === "rejected"
+            ? { title: "Rejected", detail: "Not paid", color: red, done: true }
+            : { title: "Payout", detail: "Pending", color: gray, done: false };
+  return [{ title: "Charged", detail: clockTime(r.timestamp), color: "#f5f5f7", done: true }, decided, money];
+}
+
+/** The product in one card: purchase, decision, money. Follows the newest charge. */
+function Latest({ r }: { r: FeedItem | undefined }) {
+  if (!r) {
+    return (
+      <Card className="grid min-h-64 place-items-center p-8 text-center text-[17px] text-zinc-500">
+        The next charge shows up here.
+      </Card>
+    );
+  }
+  return (
+    <Card className="overflow-hidden p-6 sm:p-7">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={r.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -14 }} transition={{ duration: 0.28 }}>
+          <div className="flex items-center gap-4">
+            <CategoryIcon category={`${r.category} ${r.merchant}`} size={52} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[22px] font-semibold tracking-tight">{r.merchant}</p>
+              <p className="truncate text-[14px] text-zinc-500">
+                {r.employeeName}, <TimeAgo iso={r.timestamp} />
+              </p>
+            </div>
+            <p className="text-[28px] font-semibold tracking-tight tabular-nums">{usd(r.amount)}</p>
+          </div>
+          <ol className="mt-7 grid grid-cols-3 gap-2">
+            {steps(r).map((st, i) => (
+              <li key={i}>
+                <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                  <motion.div
+                    className="h-full rounded-full"
+                    style={{ background: st.color }}
+                    initial={{ width: 0 }}
+                    animate={{ width: st.done ? "100%" : "35%" }}
+                    transition={{ duration: 0.45, delay: 0.15 + i * 0.35, ease: "easeOut" }}
+                  />
+                </div>
+                <p className="mt-2.5 text-[17px] font-semibold" style={{ color: st.color }}>{st.title}</p>
+                <p className="text-[13px] text-zinc-500">{st.detail}</p>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-5 min-h-12 text-[15px] leading-relaxed text-zinc-300">{r.reason}</p>
+        </motion.div>
+      </AnimatePresence>
+    </Card>
   );
 }
 
@@ -168,38 +221,32 @@ function DemoControls() {
 
   const busy = resetting || sim != null;
   return (
-    <div className="flex flex-col items-stretch gap-2 sm:items-end">
-      <div className="flex gap-2">
-        <button
-          onClick={reset}
-          disabled={busy}
-          className="h-9 rounded-lg border border-white/10 px-3.5 text-sm font-medium text-zinc-300 transition hover:bg-white/5 disabled:opacity-40"
-        >
-          {resetting ? "Resetting…" : "Demo reset"}
-        </button>
-        <button
-          onClick={simulate}
-          disabled={busy}
-          className="relative h-9 overflow-hidden rounded-lg bg-emerald-400 px-3.5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300 disabled:cursor-default"
-        >
-          {sim && (
-            <motion.span
-              className="absolute inset-y-0 left-0 bg-emerald-200/60"
-              initial={{ width: 0 }}
-              animate={{ width: `${(sim.sent / sim.total) * 100}%` }}
-              transition={{ ease: "linear", duration: 0.3 }}
-            />
-          )}
-          <span className="relative tabular-nums">{sim ? `Simulating ${sim.sent}/${sim.total}` : "Simulate day"}</span>
-        </button>
-      </div>
-      {error && <p className="text-xs text-rose-300">{error}</p>}
+    <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+      {error && <p className="text-[13px] text-rose-300">{error}</p>}
+      <button onClick={reset} disabled={busy} className="h-9 text-[14px] text-sky-300 disabled:opacity-40">
+        {resetting ? "Resetting…" : "Reset demo"}
+      </button>
+      <button
+        onClick={simulate}
+        disabled={busy}
+        className="relative h-9 overflow-hidden rounded-full bg-sky-400 px-4 text-[14px] font-semibold text-white transition hover:brightness-110 active:scale-[0.98]"
+      >
+        {sim && (
+          <motion.span
+            className="absolute inset-y-0 left-0 bg-white/25"
+            initial={{ width: 0 }}
+            animate={{ width: `${(sim.sent / sim.total) * 100}%` }}
+            transition={{ ease: "linear", duration: 0.3 }}
+          />
+        )}
+        <span className="relative tabular-nums">{sim ? `Simulating ${sim.sent} of ${sim.total}` : "Simulate day"}</span>
+      </button>
     </div>
   );
 }
 
 function LiveDot({ mode }: { mode: LiveMode }) {
-  const label = mode === "change-stream" ? "Live" : mode === "polling" ? "Live · polling" : "Connecting";
+  const label = mode === "change-stream" ? "Live" : mode === "polling" ? "Live" : "Connecting";
   const color = mode === "connecting" ? "bg-zinc-500" : "bg-emerald-400";
   return (
     <span
@@ -210,7 +257,7 @@ function LiveDot({ mode }: { mode: LiveMode }) {
         {mode !== "connecting" && <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 ${color}`} />}
         <span className={`relative inline-flex h-2 w-2 rounded-full ${color}`} />
       </span>
-      {label}
+      <span className="sr-only sm:not-sr-only">{label}</span>
     </span>
   );
 }
@@ -229,60 +276,69 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
   };
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
-    { id: "feed", label: "Live feed" },
+    { id: "feed", label: "Activity" },
     { id: "approvals", label: "Approvals", count: data.approvals.length },
-    { id: "employee", label: "Employee view" },
+    { id: "employee", label: "Employee" },
+  ];
+
+  const pages = [
+    { href: "/demo", label: "Live demo" },
+    { href: "/policy", label: "Policy" },
+    { href: "/rebills", label: "Rebills" },
+    { href: "/backtest", label: "Backtest" },
+    { href: "/checkout", label: "Checkout" },
   ];
 
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-24 pt-8 sm:px-8 sm:pt-12">
-      <header className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-400 text-sm font-bold text-emerald-950">R</div>
-            <h1 className="text-lg font-semibold tracking-tight text-zinc-100">Instant Reimbursement</h1>
-            <LiveDot mode={live} />
+    <MotionConfig reducedMotion="user">
+      <nav className="sticky top-0 z-20 border-b border-white/[0.08] bg-black/70 backdrop-blur-xl backdrop-saturate-150">
+        <div className="mx-auto flex h-13 max-w-5xl items-center gap-3 overflow-x-auto px-4 [scrollbar-width:none] sm:gap-6 sm:px-5">
+          <span className="shrink-0 text-[17px] font-semibold tracking-tight">Exreim</span>
+          <div className="flex flex-1 justify-end gap-3 sm:gap-6">
+            {pages.map((p) => (
+              <Link key={p.href} href={p.href} className="text-[13px] text-zinc-400 transition hover:text-zinc-100 sm:text-[14px]">
+                {p.label}
+              </Link>
+            ))}
           </div>
-          <p className="mt-2 text-sm text-zinc-500">Spots work charges and pays people back in seconds. No receipts, no expense reports.</p>
+          <LiveDot mode={live} />
         </div>
-        <DemoControls />
-      </header>
-
-      <section className="mt-10">
-        <StatCards s={data.stats} />
-      </section>
-
-      <nav className="mt-10 flex gap-1 border-b border-white/[0.06]">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => go({ tab: t.id })}
-            className={`relative px-3 pb-3 pt-1 text-sm font-medium transition ${tab === t.id ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-300"}`}
-          >
-            {t.label}
-            {t.count ? (
-              <span className="ml-1.5 rounded-full bg-sky-400/15 px-1.5 py-0.5 text-[11px] tabular-nums text-sky-300">{t.count}</span>
-            ) : null}
-            {tab === t.id && <motion.span layoutId="tab-underline" className="absolute inset-x-2 -bottom-px h-px bg-emerald-400" />}
-          </button>
-        ))}
       </nav>
 
-      <AnimatePresence mode="wait">
-        <motion.section
-          key={tab}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.18 }}
-          className="mt-6"
-        >
+      <main className="mx-auto max-w-5xl px-5 pb-24">
+        <h1 className="sr-only">Exreim</h1>
+        <div className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
+          <div role="tablist" className="inline-flex self-start rounded-full bg-zinc-900 p-1">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => go({ tab: t.id })}
+                className={`relative rounded-full px-4 py-1.5 text-[14px] font-semibold ${tab === t.id ? "text-white" : "text-zinc-500 hover:text-zinc-300"}`}
+              >
+                {tab === t.id && <motion.span layoutId="segment" className="absolute inset-0 rounded-full bg-zinc-700" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
+                <span className="relative">
+                  {t.label}
+                  {t.count ? <span className="ml-1.5 rounded-full bg-sky-400 px-1.5 text-[12px] tabular-nums text-white">{t.count}</span> : null}
+                </span>
+              </button>
+            ))}
+          </div>
+          <DemoControls />
+        </div>
+
+        <section className="mt-6">
           {tab === "feed" && (
-            <div className="space-y-4">
+            <div className="space-y-8">
+              <div className="grid items-center gap-10 py-6 sm:py-8 lg:grid-cols-[1fr_1.1fr]">
+                <Summary s={data.stats} />
+                <Latest r={data.feed[0]} />
+              </div>
+              <LiveFeed feed={data.feed} oasisLive={data.oasis === "rofl"} />
               <ActivityChart data={data.activity} />
               <LatencyPanel initial={data.latency} pollMs={3000} />
               {data.moneyFlow && <MoneyFlowPanel initial={data.moneyFlow} pollMs={0} />}
-              <LiveFeed feed={data.feed} oasisLive={data.oasis === "rofl"} />
               <ClientGraphPanel />
             </div>
           )}
@@ -290,8 +346,10 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
           {tab === "employee" && (
             <EmployeeView employees={data.employees} detail={data.employee} oasisLive={data.oasis === "rofl"} onSelect={(emp) => go({ emp, tab: "employee" })} />
           )}
-        </motion.section>
-      </AnimatePresence>
-    </main>
+        </section>
+
+        <footer className="mt-16 text-center text-[12px] text-zinc-600">Built with MongoDB, Gemini, Twilio and Stripe test mode.</footer>
+      </main>
+    </MotionConfig>
   );
 }

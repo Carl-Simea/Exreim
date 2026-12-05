@@ -5,7 +5,7 @@ import { seedTimeMachine } from "../actions";
 import TimeMachine from "./TimeMachine";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Decision time machine · Instant Reimbursement" };
+export const metadata: Metadata = { title: "Decision time machine · Exreim" };
 
 export default async function DecisionsPage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
   const { id } = await searchParams;

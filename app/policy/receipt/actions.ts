@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { evaluate } from "@/lib/policy/engine";
 import { parseReceipt, type Receipt } from "@/lib/policy/receipt";
-import { SAMPLE_RECEIPT } from "@/lib/policy/receipt-sample";
+import { getSample, isSampleName, type SampleName } from "@/lib/policy/receipt-sample";
 import { getActivePolicy } from "@/lib/policy/store";
 import { recordDecision } from "@/lib/policy/timemachine";
 import type { PolicyContext, PolicyResult, PolicyTx } from "@/lib/policy/types";
@@ -19,6 +19,8 @@ const Upload = z.object({
 
 export type ScanResult = {
   source: "gemini" | "sample";
+  /** which built-in sample this is, when source is "sample" */
+  sample?: SampleName;
   receipt: Receipt;
   result: PolicyResult;
   storage: StoredReceipt | null;
@@ -29,18 +31,19 @@ export type ScanResult = {
 };
 
 /** Code decides the money: vision only supplied the lines. */
-function decide(receipt: Receipt, rules: Awaited<ReturnType<typeof getActivePolicy>>["rules"]) {
+function decide(receipt: Receipt, rules: Awaited<ReturnType<typeof getActivePolicy>>["rules"], category = "") {
   const amount = receipt.total ?? receipt.items.reduce((s, i) => s + i.price, 0);
-  const tx: PolicyTx = { amount, merchant: receipt.merchant, category: "" };
+  const tx: PolicyTx = { amount, merchant: receipt.merchant, category };
   const ctx: PolicyContext = { hasReceipt: true };
   return { tx, ctx, result: evaluate(tx, receipt.items, rules, ctx) };
 }
 
-export async function scanSample(): Promise<ScanResult> {
+export async function scanSample(name: SampleName = "cvs"): Promise<ScanResult> {
   const t = Date.now();
+  const sample = getSample(isSampleName(name) ? name : "cvs");
   const policy = await getActivePolicy();
-  const { result } = decide(SAMPLE_RECEIPT, policy.rules);
-  return { source: "sample", receipt: SAMPLE_RECEIPT, result, storage: null, decisionId: null, warnings: [], ms: Date.now() - t };
+  const { result } = decide(sample.receipt, policy.rules, sample.category);
+  return { source: "sample", sample: sample.name, receipt: sample.receipt, result, storage: null, decisionId: null, warnings: [], ms: Date.now() - t };
 }
 
 export async function scanReceipt(form: FormData): Promise<ScanResult | { error: string }> {

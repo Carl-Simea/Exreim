@@ -6,7 +6,7 @@ import { moneyFlow, type MoneyFlow } from "@/lib/payout/rebill";
 import { latencyReport, type LatencyReport } from "@/lib/payout/timing";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Money back in · Instant Reimbursement Agent" };
+export const metadata: Metadata = { title: "Money back in · Exreim" };
 
 export default async function RebillsPage() {
   // server render with real numbers so the page paints instantly; the panel keeps it live

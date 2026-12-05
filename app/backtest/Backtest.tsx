@@ -298,7 +298,7 @@ export default function Backtest({ initialText, initialRules, initialWarnings, i
       <section className="mt-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-[15px] font-medium text-zinc-200">Every decision, with its reason</h2>
-          <div className="-mx-1 flex gap-1 overflow-x-auto px-1">
+          <div className="-mx-1 flex flex-wrap gap-1 px-1">
             {TABS.map((t) => (
               <button
                 key={t.key}

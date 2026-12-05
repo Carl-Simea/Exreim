@@ -1,0 +1,297 @@
+"use client";
+
+import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { PoweredBy } from "@/app/components/ui";
+import { usd } from "@/lib/format";
+import type { DemoEvent, Signal } from "./_lib/events";
+
+const STEP = 0.55; // seconds between signals lighting up
+
+const TIER = {
+  work: { label: "WORK", ring: "ring-emerald-400/60", text: "text-emerald-300", bg: "bg-emerald-400/10", glow: "shadow-[0_0_120px_rgba(52,211,153,0.35)]" },
+  unsure: { label: "UNSURE", ring: "ring-amber-300/60", text: "text-amber-200", bg: "bg-amber-300/10", glow: "shadow-[0_0_120px_rgba(252,211,77,0.3)]" },
+  personal: { label: "PERSONAL", ring: "ring-rose-400/60", text: "text-rose-300", bg: "bg-rose-400/10", glow: "shadow-[0_0_120px_rgba(251,113,133,0.3)]" },
+} as const;
+
+const LEAN: Record<Signal["lean"], { dot: string; bar: string; text: string }> = {
+  work: { dot: "bg-emerald-400", bar: "bg-emerald-400", text: "text-emerald-300" },
+  personal: { dot: "bg-rose-400", bar: "bg-rose-400", text: "text-rose-300" },
+  neutral: { dot: "bg-zinc-500", bar: "bg-zinc-500", text: "text-zinc-400" },
+};
+
+const EMOJI: Record<DemoEvent["scenario"], string> = { office: "🧻", beer: "🍺", giftcard: "🎁", netflix: "📺", dinner: "🍝" };
+
+export default function Stage({ qr, initial, now, dinnerSize, warning }: { qr: { path: string; size: number; url: string }; initial: DemoEvent[]; now: number; dinnerSize: { width: number; height: number }; warning: string | null }) {
+  const [events, setEvents] = useState(initial);
+  const offset = useRef(now - Date.now()); // server clock minus this screen's clock
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => {
+      try {
+        const r = await fetch("/demo/api/state", { cache: "no-store" });
+        const j = (await r.json()) as { now: number; events: DemoEvent[] };
+        if (!alive) return;
+        offset.current = j.now - Date.now();
+        setEvents(j.events);
+      } catch {
+        /* keep the last frame */
+      }
+    };
+    const id = setInterval(tick, 600);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, []);
+
+  const latest = events[0] ?? null;
+  const history = events.slice(1, 6);
+
+  const dinner = async () => {
+    setBusy(true);
+    try {
+      await fetch("/demo/api/buy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario: "dinner", phone: "" }) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const reset = async () => {
+    await fetch("/demo/api/reset", { method: "POST" });
+    setEvents([]);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] overflow-y-auto bg-[#050506] text-zinc-100 antialiased lg:overflow-hidden">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(52,211,153,0.08),transparent_60%)]" />
+      {warning && (
+        <a href="/policy" className="absolute left-1/2 top-3 z-10 max-w-[92vw] -translate-x-1/2 rounded-full bg-amber-400 px-4 py-1.5 text-[13px] font-semibold text-amber-950 shadow-lg">
+          ⚠ {warning}
+        </a>
+      )}
+      <div className="relative grid min-h-full grid-cols-1 gap-8 p-5 pb-14 lg:h-full lg:grid-cols-[minmax(320px,26vw)_1fr] lg:gap-[2.5vw] lg:p-[2.5vw]">
+        {/* left: QR */}
+        <aside className="flex min-h-0 flex-col">
+          <p className="text-[clamp(12px,0.9vw,18px)] font-medium uppercase tracking-[0.2em] text-emerald-400">Live demo</p>
+          <h1 className="mt-2 text-[clamp(28px,2.6vw,56px)] font-semibold leading-[1.05] tracking-tight">Buy something. Get paid back before you put your phone away.</h1>
+          <div className="mt-[2vw] rounded-[2vw] bg-white p-[1.4vw] shadow-[0_0_80px_rgba(52,211,153,0.15)]">
+            <svg viewBox={`0 0 ${qr.size} ${qr.size}`} className="block h-auto w-full" shapeRendering="crispEdges" role="img" aria-label={`QR code for ${qr.url}`}>
+              <rect width={qr.size} height={qr.size} fill="#fff" />
+              <path d={qr.path} fill="#09090b" />
+            </svg>
+          </div>
+          <p className="mt-3 text-center font-mono text-[clamp(12px,0.9vw,18px)] text-zinc-400">{qr.url.replace(/^https?:\/\//, "")}</p>
+          <p className="mt-1 text-center text-[clamp(12px,0.85vw,17px)] text-zinc-500">Any phone number works. Then try to sneak one past it.</p>
+          <div className="mt-auto flex items-center gap-3 pt-6">
+            <button onClick={dinner} disabled={busy} className="rounded-xl bg-white/[0.06] px-4 py-2.5 text-[clamp(13px,0.9vw,18px)] text-zinc-100 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.1] disabled:opacity-50">
+              🍝 Client dinner example
+            </button>
+          </div>
+        </aside>
+
+        {/* right: the newest charge */}
+        <main className="flex min-h-0 min-w-0 flex-col">
+          <AnimatePresence mode="wait">
+            {latest ? <Live key={latest.id} ev={latest} offset={offset} dinnerSize={dinnerSize} /> : <Waiting key="waiting" />}
+          </AnimatePresence>
+          <div className="mt-auto flex gap-3 overflow-hidden pt-4">
+            <AnimatePresence initial={false}>
+              {history.map((e) => (
+                <motion.div layout key={e.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="min-w-0 flex-1 rounded-2xl bg-white/[0.03] px-4 py-3 ring-1 ring-inset ring-white/[0.06]">
+                  <p className="truncate text-[clamp(12px,0.85vw,16px)] text-zinc-400">
+                    {EMOJI[e.scenario]} {e.merchant} · {usd(e.amount)}
+                  </p>
+                  <p className={`mt-0.5 truncate text-[clamp(13px,0.95vw,18px)] font-medium ${outcomeColor(e)}`}>{e.outcome.title}</p>
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+        </main>
+      </div>
+      <button onClick={reset} className="absolute bottom-3 right-3 rounded-md px-2 py-1 text-[11px] text-zinc-700 transition hover:bg-white/5 hover:text-zinc-400">
+        reset
+      </button>
+    </div>
+  );
+}
+
+function outcomeColor(e: DemoEvent) {
+  const k = e.outcome.kind;
+  return k === "paid" || k === "partial" ? "text-emerald-300" : k === "blocked" || k === "personal" ? "text-rose-300" : "text-amber-200";
+}
+
+function Waiting() {
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="grid flex-1 place-items-center">
+      <div className="text-center">
+        <div className="mx-auto h-4 w-4 animate-ping rounded-full bg-emerald-400" />
+        <p className="mt-6 text-[clamp(24px,2.4vw,48px)] font-semibold tracking-tight text-zinc-300">Waiting for the first purchase…</p>
+        <p className="mt-2 text-[clamp(14px,1.1vw,22px)] text-zinc-500">Scan the code and buy something at our demo CVS.</p>
+      </div>
+    </motion.div>
+  );
+}
+
+function Stopwatch({ ev, offset }: { ev: DemoEvent; offset: React.RefObject<number> }) {
+  const [, setT] = useState(0);
+  useEffect(() => {
+    if (ev.finishedAt) return;
+    const id = setInterval(() => setT((n) => n + 1), 47);
+    return () => clearInterval(id);
+  }, [ev.finishedAt]);
+  const end = ev.finishedAt ?? Date.now() + (offset.current ?? 0);
+  const ms = Math.max(0, end - ev.startedAt);
+  const s = Math.floor(ms / 1000);
+  const label = ev.outcome.kind === "paid" || ev.outcome.kind === "partial" ? "buy → paid back" : ev.finishedAt ? "buy → decided" : "buy → …";
+  return (
+    <div>
+      <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">{label}</p>
+      <p className={`font-mono text-[clamp(56px,6.2vw,140px)] font-semibold leading-none tabular-nums tracking-tight ${ev.finishedAt ? "text-zinc-50" : "text-emerald-300"}`}>
+        {String(Math.floor(s / 60)).padStart(2, "0")}:{String(s % 60).padStart(2, "0")}
+        <span className="text-[0.5em] text-zinc-500">.{String(Math.floor((ms % 1000) / 10)).padStart(2, "0")}</span>
+      </p>
+    </div>
+  );
+}
+
+function Live({ ev, offset, dinnerSize }: { ev: DemoEvent; offset: React.RefObject<number>; dinnerSize: { width: number; height: number } }) {
+  const done = ev.finishedAt != null || ev.outcome.kind === "texted";
+  const tierAt = ev.signals.length * STEP + 0.4;
+  const tier = ev.tier ? TIER[ev.tier] : null;
+  const blocked = ev.outcome.kind === "blocked" || ev.outcome.kind === "personal";
+  return (
+    <motion.section initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }} transition={{ duration: 0.4 }} className="flex min-h-0 flex-1 flex-col">
+      {/* header: charge + stopwatch */}
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <div className="min-w-0">
+          <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">Newest charge</p>
+          <p className="mt-1 truncate text-[clamp(32px,3.4vw,72px)] font-semibold leading-none tracking-tight">
+            {EMOJI[ev.scenario]} {ev.merchant} <span className="tabular-nums text-zinc-400">{usd(ev.amount)}</span>
+          </p>
+          <p className="mt-2 truncate text-[clamp(13px,1vw,20px)] text-zinc-500">{ev.items.map((i) => (i.quantity > 1 ? `${i.quantity}× ${i.name}` : i.name)).join(" · ")}</p>
+        </div>
+        <div className="flex items-end gap-8">
+          <Stopwatch ev={ev} offset={offset} />
+          <div className="pb-2 text-right">
+            <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">Industry average</p>
+            <p className="text-[clamp(28px,2.8vw,60px)] font-semibold leading-none tracking-tight text-zinc-500 line-through decoration-rose-400/60 decoration-[3px]">2–4 weeks</p>
+          </div>
+        </div>
+      </div>
+
+      <div className={`mt-[2vw] grid min-h-0 flex-1 gap-[2vw] ${ev.scenario === "dinner" ? "grid-cols-[1fr_1fr_minmax(0,0.9fr)]" : "grid-cols-[1.1fr_1fr]"}`}>
+        {/* signals */}
+        <div className="min-w-0">
+          <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">Scoring signals</p>
+          <div className="mt-3 space-y-[0.8vw]">
+            {!done && ev.signals.length === 0 && (
+              <p className="flex items-center gap-3 text-[clamp(18px,1.5vw,30px)] text-zinc-400">
+                <span className="h-3 w-3 animate-pulse rounded-full bg-emerald-400" /> Reading the charge…
+              </p>
+            )}
+            {ev.signals.map((s, i) => (
+              <motion.div
+                key={`${s.label}-${i}`}
+                initial={{ opacity: 0.08, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.2 + i * STEP, duration: 0.35 }}
+                className="rounded-2xl bg-white/[0.03] px-[1.1vw] py-[0.8vw] ring-1 ring-inset ring-white/[0.06]"
+              >
+                <div className="flex items-center gap-3">
+                  <motion.span initial={{ scale: 0.4, opacity: 0.3 }} animate={{ scale: [0.4, 1.6, 1], opacity: 1 }} transition={{ delay: 0.2 + i * STEP, duration: 0.5 }} className={`h-3 w-3 shrink-0 rounded-full ${LEAN[s.lean].dot}`} />
+                  <span className="text-[clamp(16px,1.35vw,28px)] font-medium">{s.label}</span>
+                  {s.note && <span className={`min-w-0 truncate text-[clamp(14px,1.1vw,22px)] ${LEAN[s.lean].text}`}>{s.note}</span>}
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.05]">
+                  <motion.div className={`h-full rounded-full ${LEAN[s.lean].bar}`} initial={{ width: 0 }} animate={{ width: `${Math.round(s.strength * 100)}%` }} transition={{ delay: 0.3 + i * STEP, duration: 0.5, ease: [0.16, 1, 0.3, 1] }} />
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+
+        {/* tier + outcome */}
+        <div className="flex min-w-0 flex-col">
+          <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">Decision</p>
+          {tier && done ? (
+            <>
+              <motion.div
+                initial={{ opacity: 0, scale: 1.6, rotate: -6 }}
+                animate={{ opacity: 1, scale: 1, rotate: -2 }}
+                transition={{ delay: tierAt, type: "spring", stiffness: 260, damping: 18 }}
+                className={`mt-3 self-start rounded-3xl px-[2vw] py-[0.8vw] ring-4 ring-inset ${tier.ring} ${tier.bg} ${tier.glow}`}
+              >
+                <span className={`text-[clamp(48px,5.4vw,120px)] font-black leading-none tracking-tight ${tier.text}`}>{tier.label}</span>
+              </motion.div>
+              <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: tierAt + 0.6, duration: 0.4 }} className="mt-[1.6vw]">
+                <p className={`text-[clamp(34px,3.6vw,80px)] font-semibold leading-[1.05] tracking-tight tabular-nums ${blocked ? "text-rose-300" : ev.outcome.kind === "held" || ev.outcome.kind === "texted" ? "text-amber-200" : "text-emerald-300"}`}>
+                  {blocked ? `⛔ ${ev.outcome.title}` : ev.outcome.title}
+                </p>
+                {ev.outcome.reason && <p className="mt-3 line-clamp-3 text-[clamp(16px,1.4vw,30px)] leading-snug text-zinc-300 first-letter:uppercase">{ev.outcome.reason}</p>}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {ev.source === "local" && <span className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[12px] text-zinc-500 ring-1 ring-inset ring-white/10">scored locally (pipeline offline)</span>}
+                  {ev.note && <span className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[12px] text-zinc-500 ring-1 ring-inset ring-white/10">{ev.note}</span>}
+                </div>
+              </motion.div>
+            </>
+          ) : (
+            <p className="mt-3 text-[clamp(18px,1.5vw,30px)] text-zinc-500">…</p>
+          )}
+        </div>
+
+        {/* dinner: receipt with boxes + Monk rebill */}
+        {ev.scenario === "dinner" && <DinnerPanel ev={ev} size={dinnerSize} delay={tierAt + 1} />}
+      </div>
+    </motion.section>
+  );
+}
+
+function DinnerPanel({ ev, size, delay }: { ev: DemoEvent; size: { width: number; height: number }; delay: number }) {
+  const cut = new Map(ev.outcome.excluded.map((e) => [e.item, e.reason]));
+  return (
+    <div className="flex min-h-0 min-w-0 flex-col gap-[1vw]">
+      <div className="flex items-center justify-between">
+        <p className="text-[clamp(12px,0.9vw,18px)] uppercase tracking-[0.18em] text-zinc-500">Receipt</p>
+        <PoweredBy by="Gemini" />
+      </div>
+      <div className="relative mx-auto shrink-0 overflow-hidden rounded-2xl" style={{ aspectRatio: `${size.width} / ${size.height}`, width: `min(100%, calc(28vh * ${(size.width / size.height).toFixed(4)}))` }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- code-drawn svg route */}
+        <img src="/demo/dinner.svg" alt="Carbone receipt" className="absolute inset-0 h-full w-full" />
+        {ev.items.map((it, i) => {
+          if (!it.box) return null;
+          const [y0, x0, y1, x1] = it.box;
+          const label = it.quantity > 1 ? `${it.quantity}× ${it.name}` : it.name;
+          const reason = cut.get(label);
+          return (
+            <motion.div
+              key={label}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: delay + i * 0.25 }}
+              className={`absolute rounded-md ring-[3px] ${reason ? "bg-rose-500/15 ring-rose-500" : "bg-emerald-400/15 ring-emerald-500"}`}
+              style={{ top: `${y0 / 10}%`, left: `${x0 / 10}%`, width: `${(x1 - x0) / 10}%`, height: `${(y1 - y0) / 10}%` }}
+            >
+              {reason && <span className="absolute right-[16%] top-1/2 max-w-[72%] -translate-y-1/2 truncate rounded-full bg-rose-500 px-2 py-0.5 text-[clamp(10px,0.75vw,14px)] font-semibold text-white shadow-lg">{reason}</span>}
+            </motion.div>
+          );
+        })}
+      </div>
+      {ev.rebill && (
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: delay + ev.items.length * 0.25 + 0.4 }} className="rounded-2xl bg-sky-400/[0.05] p-[1vw] ring-1 ring-inset ring-sky-300/20">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[clamp(12px,0.85vw,16px)] uppercase tracking-[0.16em] text-zinc-400">Rebilled to client</p>
+            <PoweredBy by="Monk" mock={!ev.rebill.live} />
+          </div>
+          <p className="mt-1 text-[clamp(16px,1.3vw,26px)] text-zinc-100">
+            Paid you <span className="tabular-nums text-emerald-300">{usd(ev.outcome.paid)}</span> → invoiced {ev.rebill.client} <span className="tabular-nums text-sky-300">{usd(ev.rebill.amount)}</span>
+          </p>
+          <p className="mt-0.5 truncate font-mono text-[clamp(11px,0.8vw,15px)] text-zinc-500">
+            {ev.rebill.invoice} · {ev.rebill.terms} · beers not passed on
+          </p>
+        </motion.div>
+      )}
+    </div>
+  );
+}
