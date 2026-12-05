@@ -1,0 +1,15 @@
+services:
+  scorer:
+    # replace with your pushed image pinned by digest: docker.io/<you>/reimburse-rofl@sha256:...
+    image: docker.io/REPLACE_ME/reimburse-rofl:latest
+    platform: linux/amd64
+    environment:
+      - PORT=8080
+      - OASIS_NETWORK=testnet
+      # set inside the enclave with: oasis rofl secret set EMPLOYEE_TOKEN_SECRET -
+      - EMPLOYEE_TOKEN_SECRET=${EMPLOYEE_TOKEN_SECRET}
+    ports:
+      # exposed through the ROFL proxy; TLS terminates inside the enclave
+      - "8080:8080"
+    volumes:
+      - /run/rofl-appd.sock:/run/rofl-appd.sock
