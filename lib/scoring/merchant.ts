@@ -35,6 +35,7 @@ export const CATEGORY_WORK_SCORE: Record<string, number> = {
   events: 0.4,
   digital: 0.2,
   retail: 0.2,
+  convenience: 0.1,
   entertainment: 0.1,
   groceries: 0,
   streaming: 0,
@@ -198,7 +199,8 @@ const CARD_CATEGORIES: [RegExp, string][] = [
   [/professional serv|business serv|consulting|advertising/, "services"],
   [/telecom|cable|phone/, "telecom"],
   [/gas|fuel|service station/, "gas"],
-  [/digital goods|digital/, "digital"],
+  [/digital goods|digital|subscription/, "digital"],
+  [/convenience/, "convenience"],
   [/streaming/, "streaming"],
   [/game/, "gaming"],
   [/drug|pharmac/, "pharmacy"],
@@ -212,7 +214,9 @@ const CARD_CATEGORIES: [RegExp, string][] = [
 
 export function cardCategory(card: string | undefined): string | null {
   if (!card) return null;
-  const c = card.toLowerCase();
+  // "office_supplies" / "Office-Supplies" -> "office supplies" (agent A's seed uses snake_case)
+  const c = card.toLowerCase().replace(/[_-]+/g, " ").trim();
+  if (c in CATEGORY_WORK_SCORE && c !== "unknown") return c;
   for (const [re, cat] of CARD_CATEGORIES) if (re.test(c)) return cat;
   return null;
 }

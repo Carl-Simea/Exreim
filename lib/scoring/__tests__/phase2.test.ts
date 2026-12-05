@@ -149,3 +149,10 @@ test("3 Y answers for a merchant -> next charge there is work", () => {
   const other = scoreTransaction({ ...coffee, employeeId: "e2" }, ctx);
   assert.notEqual(other.learned, "work");
 });
+
+test("agent A's snake_case categories map to canonical ones", () => {
+  assert.equal(resolveMerchantSync("ACME PAPER CO", "office_supplies").category, "office supplies");
+  assert.equal(resolveMerchantSync("CORNER MART 22", "convenience").category, "convenience");
+  assert.equal(resolveMerchantSync("SOME SAAS 9", "subscription").category, "digital");
+  assert.equal(resolveMerchantSync("NETFLIX.COM", "subscription").category, "streaming", "table wins over card category");
+});
