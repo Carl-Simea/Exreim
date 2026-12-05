@@ -89,3 +89,12 @@ You.com / Cognee (in-process fallbacks). Mongo is in-memory when `MONGODB_URI` i
 - Needs from a human: Vercel env (`TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_WHATSAPP_FROM`, `TWILIO_SANDBOX_CODE`),
   the sandbox webhook pointed at `/api/whatsapp`, and the real-phone test.
 - Mocked: SMS in DEMO_MODE stays simulated (`DEMO_REAL_SMS=1` for verified numbers). WhatsApp is real once configured.
+
+## Four demo stores (2026-12-05)
+- `/checkout/<store>`: corner-pharmacy (unsure → Y/N), paperline (auto-approved), bayside-grill (client dinner,
+  beers cut), night-owl (cocktails blocked: alcohol). `/checkout` is a store picker. CVS/Carbone are gone.
+- Buyer pays with their own Visa •••• 4242. Phone is required (leading 1 dropped automatically).
+- Confirmation polls `/demo/api/state?id=` every 1.5s and settles on its own; on-screen Y/N go through
+  `/demo/api/reply` (keyed by charge, not phone).
+- `/demo` hub: 4 store QRs (production URL), live feed, stopwatch, paid-back counter.
+- Regression script: 15 checks, all stores on an iPhone 13 viewport.

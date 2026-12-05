@@ -43,7 +43,7 @@ const SCRIPT: Row[] = [
   ["priya", 12, 20, "Sweetgreen", "restaurant", 15.9, OFFICE],
   ["priya", 21, 58, "Lyft", "rideshare", 38.25, OFFICE],
   ["jordan", 12, 35, "Legal Sea Foods", "restaurant", 58.4, BOS_CLIENT, true],
-  ["maya", 13, 5, "CVS Pharmacy", "pharmacy", 21.37, OFFICE],
+  ["maya", 13, 5, "Corner Pharmacy", "pharmacy", 21.37, OFFICE],
   ["jordan", 15, 50, "Uber", "rideshare", 18.2, BOS_CLIENT, true],
   ["jordan", 16, 30, "Omni Parker House", "hotel", 289.0, BOS_HOTEL, true],
   ["maya", 17, 25, "Whole Foods Market", "groceries", 87.12, HOMES.maya],
@@ -52,7 +52,7 @@ const SCRIPT: Row[] = [
   ["maya", 21, 10, "Keens Steakhouse", "restaurant", 186.5, NYC_DINNER, true],
   ["maya", 21, 40, "Uber", "rideshare", 27.6, NYC_DINNER, true],
   ["jordan", 19, 15, "Amtrak", "rail", 134.0, BOS_STATION, true],
-  ["priya", 20, 30, "Carbone", "restaurant", 142.8, OFFICE, true],
+  ["priya", 20, 30, "Bayside Grill", "restaurant", 142.8, OFFICE, true],
   ["jordan", 22, 45, "Uber", "rideshare", 33.1, PENN, true],
 ];
 
@@ -114,7 +114,7 @@ export function buildSimulation(now = new Date()): Simulation {
       kind: "meeting",
       start: at(19, 30),
       end: at(21, 30),
-      location: { ...OFFICE, label: "Carbone" },
+      location: { ...OFFICE, label: "Bayside Grill" },
     },
   ];
 

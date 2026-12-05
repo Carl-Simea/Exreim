@@ -1,104 +1,50 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as z from "zod/mini";
 import { usd } from "@/lib/format";
-import { SNEAKS, type ScenarioKey } from "@/app/demo/_lib/scenarios";
+import { totals, type Store } from "@/app/demo/_lib/stores";
 
 /**
- * Demo checkout opened from a QR code. "Pay" POSTs to /api/charge (built by agent C):
- *
- * {
- *   phone: "+15551234567",          // E.164
- *   merchant: "CVS Pharmacy",
- *   category: "pharmacy",
- *   amount: 33.66,                   // dollars, tax included
- *   amountCents: 3366,
- *   subtotal: 31.68,
- *   tax: 1.98,
- *   items: [{ name, quantity, price }] // price = line total in dollars (same shape as lib/policy LineItem)
- * }
+ * Demo store checkout at /checkout/<store>. The buyer pays with their own card; "Place order" POSTs to
+ * /demo/api/buy, which runs the real /api/charge pipeline (score -> text -> policy -> payout) and puts
+ * the charge on the big screen. The confirmation then polls the charge every 1.5s until it's settled.
  */
 
-const TAX_RATE = 0.0625;
+export type WhatsApp = { joinUrl: string; number: string; code: string; qr: { d: string; size: number } };
+type Channel = "sms" | "whatsapp";
 
-type Item = { id: string; name: string; detail: string; price: number; emoji: string; tint: string };
-
-const ITEMS: Item[] = [
-  { id: "tp", name: "Ultra Soft Toilet Paper", detail: "12 Mega Rolls", price: 14.2, emoji: "🧻", tint: "bg-sky-50" },
-  { id: "soap", name: "Foaming Hand Soap", detail: "2 pack · 7.5 fl oz", price: 6.49, emoji: "🧼", tint: "bg-emerald-50" },
-  { id: "paper", name: "Copy Paper, 8.5 x 11", detail: "500 sheets", price: 10.99, emoji: "📄", tint: "bg-amber-50" },
-];
-
-const round = (n: number) => Math.round(n * 100) / 100;
-
-/** What /api/charge (agent C) answers. Everything optional: the screen degrades to "check your texts". zod/mini keeps the phone bundle small. */
 const Cut = z.looseObject({ item: z.string(), reason: z.string(), amount: z.number() });
-const ChargeResponse = z.looseObject({
-  orderId: z.optional(z.string()),
-  score: z.optional(z.looseObject({ tier: z.string(), reason: z.optional(z.string()) })),
-  action: z.optional(z.string()),
-  outcome: z.optional(z.string()),
-  payout: z.optional(z.looseObject({ amount: z.number(), status: z.optional(z.string()), rail: z.optional(z.string()) })),
-  policy: z.optional(
-    z.looseObject({
-      approvedAmount: z.number(),
-      requestedAmount: z.optional(z.number()),
-      status: z.optional(z.string()),
-      message: z.optional(z.string()),
-      excluded: z.catch(z.array(Cut), []),
-    }),
-  ),
+const Ev = z.looseObject({
+  id: z.string(),
+  amount: z.number(),
+  tier: z.nullable(z.string()),
+  outcome: z.looseObject({ kind: z.string(), paid: z.number(), title: z.string(), reason: z.string(), excluded: z.catch(z.array(Cut), []) }),
 });
-type ChargeResponse = z.infer<typeof ChargeResponse>;
+type Ev = z.infer<typeof Ev>;
+const EvReply = z.looseObject({ event: Ev });
 
-/** /demo/api/buy forwards to /api/charge and answers with the stage event. */
-const DemoReply = z.looseObject({
-  event: z.looseObject({
-    id: z.string(),
-    amount: z.number(),
-    tier: z.nullable(z.string()),
-    outcome: z.looseObject({ kind: z.string(), paid: z.number(), title: z.string(), reason: z.string(), excluded: z.catch(z.array(Cut), []) }),
-  }),
-});
-
-function fromEvent(raw: unknown): { res: ChargeResponse; id: string; amount: number } | null {
-  const p = DemoReply.safeParse(raw);
-  if (!p.success) return null;
-  const e = p.data.event;
-  const k = e.outcome.kind;
-  const paid = e.outcome.paid;
-  return {
-    id: e.id,
-    amount: e.amount,
-    res: {
-      score: e.tier ? { tier: e.tier, reason: e.outcome.reason } : undefined,
-      action: k === "paid" || k === "partial" ? "reimburse" : k === "texted" ? "texted" : k === "personal" ? "ignored" : undefined,
-      outcome: k === "blocked" ? "rejected" : undefined,
-      payout: paid > 0 ? { amount: paid, status: "succeeded" } : undefined,
-      policy: k === "personal" ? undefined : { approvedAmount: paid, status: k === "blocked" ? "rejected" : k === "held" ? "flagged" : undefined, message: e.outcome.reason, excluded: e.outcome.excluded },
-    },
-  };
-}
-
-function formatPhone(raw: string) {
-  const d = raw.replace(/\D/g, "").replace(/^1(?=\d{10})/, "").slice(0, 10);
+/** US numbers only (the +1 is shown). Area codes never start with 1, so a typed/pasted leading 1 is dropped. */
+export function formatPhone(raw: string) {
+  const d = raw.replace(/\D/g, "").replace(/^1+/, "").slice(0, 10);
   if (d.length < 4) return d;
   if (d.length < 7) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
   return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
 }
 const digits = (p: string) => p.replace(/\D/g, "");
 
-export type WhatsApp = { joinUrl: string; number: string; code: string; qr: { d: string; size: number } };
-type Channel = "sms" | "whatsapp";
+const SETTLED = new Set(["paid", "partial", "blocked", "personal"]);
 
-type Status = { kind: "idle" } | { kind: "paying" } | { kind: "done"; order: string; total: number; res: ChargeResponse; ms: number; eventId: string | null } | { kind: "error"; message: string };
+type Status = { kind: "idle" } | { kind: "paying" } | { kind: "done"; ev: Ev; ms: number } | { kind: "error"; message: string };
 
-export default function Checkout({ whatsapp = null }: { whatsapp?: WhatsApp | null }) {
+export default function Checkout({ store, whatsapp = null }: { store: Store; whatsapp?: WhatsApp | null }) {
   const [phone, setPhone] = useState("");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [useWa, setUseWa] = useState(false);
-  const [touched, setTouched] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const { subtotal, tax, tip, total } = totals(store);
+  const count = store.items.reduce((n, i) => n + i.quantity, 0);
 
   useEffect(() => {
     const saved = localStorage.getItem("checkout_phone");
@@ -106,132 +52,134 @@ export default function Checkout({ whatsapp = null }: { whatsapp?: WhatsApp | nu
     if (localStorage.getItem("checkout_whatsapp") === "1") setUseWa(true);
   }, []);
   const channel: Channel = whatsapp && useWa ? "whatsapp" : "sms";
+
   function toggleWa(on: boolean) {
     setUseWa(on);
     localStorage.setItem("checkout_whatsapp", on ? "1" : "0");
   }
 
-  const { subtotal, tax, total } = useMemo(() => {
-    const subtotal = round(ITEMS.reduce((s, i) => s + i.price, 0));
-    const tax = round(subtotal * TAX_RATE);
-    return { subtotal, tax, total: round(subtotal + tax) };
-  }, []);
-
-  // any number works for the demo; we only nudge if it's obviously half-typed
-  const showPhoneError = touched && digits(phone).length > 0 && digits(phone).length < 7;
-  const [sneaking, setSneaking] = useState<ScenarioKey | null>(null);
-
-  async function pay(scenario: ScenarioKey = "office") {
-    setTouched(true);
+  async function pay() {
     if (status.kind === "paying") return;
-    setSneaking(scenario === "office" ? null : scenario);
+    const d = digits(phone);
+    if (d.length !== 10) {
+      setPhoneError(d.length === 0 ? "Enter your mobile number. We text it to confirm your reimbursement." : "Enter all 10 digits of your mobile number.");
+      phoneRef.current?.focus();
+      phoneRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
+    setPhoneError(null);
     setStatus({ kind: "paying" });
     const started = performance.now();
-    localStorage.setItem("checkout_phone", digits(phone));
-
+    localStorage.setItem("checkout_phone", d);
     try {
-      // goes through the demo stage proxy, which runs the real /api/charge pipeline and puts it on the big screen
       const res = await fetch("/demo/api/buy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          scenario,
-          phone: digits(phone),
-          ...(whatsapp ? { whatsapp: channel === "whatsapp" } : {}),
-          amount: total,
-          items: ITEMS.map((i) => ({ name: `${i.name} (${i.detail})`, quantity: 1, price: i.price })),
-        }),
+        body: JSON.stringify({ store: store.slug, phone: d, ...(whatsapp ? { whatsapp: channel === "whatsapp" } : {}) }),
       });
       const raw: unknown = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const msg = z.object({ error: z.string() }).safeParse(raw);
         if (res.status === 429) throw new Error("Too many orders in a row. Wait a minute and try again.");
+        const msg = z.object({ error: z.string() }).safeParse(raw);
         throw new Error(msg.success ? msg.data.error : "Payment didn't go through. Try again.");
       }
-      const ev = fromEvent(raw);
-      const parsed = ChargeResponse.safeParse(raw);
-      const data: ChargeResponse = ev?.res ?? (parsed.success ? parsed.data : {});
-      const order = (ev?.id ?? data.orderId ?? String(Math.floor(100000 + Math.random() * 900000))).replace(/[^a-z0-9]/gi, "");
-      setStatus({ kind: "done", order: order.slice(-6).toUpperCase(), total: ev?.amount ?? total, res: data, ms: Math.round(performance.now() - started), eventId: ev?.id ?? null });
+      const ev = EvReply.safeParse(raw);
+      if (!ev.success) throw new Error("Payment didn't go through. Try again.");
+      setStatus({ kind: "done", ev: ev.data.event, ms: Math.round(performance.now() - started) });
     } catch (e) {
-      setStatus({ kind: "error", message: e instanceof Error ? e.message : "Something went wrong." });
+      setStatus({ kind: "error", message: e instanceof Error ? e.message : "Something went wrong. Try again." });
     }
   }
 
-  if (status.kind === "done") return <Success order={status.order} total={status.total} phone={phone} channel={channel} res={status.res} ms={status.ms} eventId={status.eventId} />;
+  if (status.kind === "done") return <Success store={store} initial={status.ev} total={total} phone={formatPhone(phone)} channel={channel} ms={status.ms} />;
 
   return (
-    <div className="min-h-[100dvh] bg-[#f4f4f5] text-zinc-900 antialiased" style={{ fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" }}>
-      <Header />
-
-      <main className="mx-auto max-w-md px-4 pb-40 pt-4">
+    <Shell store={store}>
+      <main className="mx-auto max-w-md px-4 pb-44 pt-4">
         <div className="flex items-baseline justify-between px-1">
           <h1 className="text-[22px] font-bold tracking-tight">Checkout</h1>
-          <span className="text-sm text-zinc-500">{ITEMS.length} items</span>
+          <span className="text-sm text-zinc-500">
+            {count} item{count === 1 ? "" : "s"}
+          </span>
         </div>
 
         <section className="mt-3 overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
           <div className="flex items-center gap-2 border-b border-zinc-100 px-4 py-3 text-sm">
-            <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
-            <span className="font-medium">Ready in 1 hour</span>
-            <span className="text-zinc-400">· Store pickup</span>
+            <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+            <span className="min-w-0 truncate font-medium">{store.fulfillment}</span>
           </div>
           <ul className="divide-y divide-zinc-100">
-            {ITEMS.map((i) => (
+            {store.items.map((i) => (
               <li key={i.id} className="flex items-center gap-3 px-4 py-3.5">
                 <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-3xl ${i.tint}`}>{i.emoji}</div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-medium leading-tight">{i.name}</p>
+                  <p className="text-[15px] font-medium leading-tight">{i.name}</p>
                   <p className="mt-0.5 text-[13px] text-zinc-500">{i.detail}</p>
-                  <p className="mt-0.5 text-[13px] text-zinc-400">Qty 1</p>
+                  <p className="mt-0.5 text-[13px] text-zinc-400">Qty {i.quantity}</p>
                 </div>
-                <p className="text-[15px] font-semibold tabular-nums">{usd(i.price)}</p>
+                <p className="shrink-0 text-[15px] font-semibold tabular-nums">{usd(i.price)}</p>
               </li>
             ))}
           </ul>
         </section>
 
         <section className="mt-3 rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
-          <label htmlFor="phone" className="text-[15px] font-semibold">Mobile number</label>
-          <p className="mt-0.5 text-[13px] text-zinc-500">We&apos;ll text your receipt and reimbursement. Any number works for the demo.</p>
+          <label htmlFor="phone" className="text-[15px] font-semibold">
+            Mobile number <span className="text-red-600">*</span>
+          </label>
+          <p className="mt-0.5 text-[13px] text-zinc-500">Required. We text you to confirm it was for work, then pay you back.</p>
           <div
             className={`mt-3 flex items-center rounded-xl border bg-white px-3 transition focus-within:ring-4 ${
-              showPhoneError ? "border-red-500 focus-within:ring-red-500/10" : "border-zinc-300 focus-within:border-zinc-900 focus-within:ring-zinc-900/5"
+              phoneError ? "border-red-500 focus-within:ring-red-500/10" : "border-zinc-300 focus-within:border-zinc-900 focus-within:ring-zinc-900/5"
             }`}
           >
-            <span className="flex shrink-0 select-none items-center gap-1 whitespace-nowrap border-r border-zinc-200 pr-2.5 mr-2.5 text-[16px] text-zinc-600"><span aria-hidden>🇺🇸</span>+1</span>
+            <span className="mr-2.5 flex shrink-0 select-none items-center gap-1 whitespace-nowrap border-r border-zinc-200 pr-2.5 text-[16px] text-zinc-600">
+              <span aria-hidden>🇺🇸</span>+1
+            </span>
             <input
+              ref={phoneRef}
               id="phone"
               type="tel"
               inputMode="tel"
               autoComplete="tel-national"
               placeholder="(555) 123-4567"
+              aria-invalid={Boolean(phoneError)}
+              aria-describedby={phoneError ? "phone-error" : undefined}
               value={phone}
-              onChange={(e) => setPhone(formatPhone(e.target.value))}
-              onBlur={() => setTouched(true)}
+              onChange={(e) => {
+                setPhone(formatPhone(e.target.value));
+                if (phoneError) setPhoneError(null);
+              }}
               className="h-12 w-full bg-transparent text-[16px] tabular-nums outline-none placeholder:text-zinc-400"
             />
           </div>
-          {showPhoneError && <p className="mt-1.5 text-[13px] text-red-600">That looks short. Any number works, just finish typing it.</p>}
+          {phoneError && (
+            <p id="phone-error" role="alert" data-testid="phone-error" className="mt-1.5 text-[13px] font-medium text-red-600">
+              {phoneError}
+            </p>
+          )}
           {whatsapp && <WhatsAppOptIn wa={whatsapp} on={useWa} onChange={toggleWa} />}
         </section>
 
         <section className="mt-3 rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
-          <p className="text-[15px] font-semibold">Payment</p>
-          <div className="mt-3 flex items-center gap-3 rounded-xl border border-zinc-200 px-3 py-3">
-            <div className="flex h-8 w-12 items-center justify-center rounded-md bg-gradient-to-br from-zinc-800 to-zinc-600 text-[9px] font-bold tracking-wider text-white">CORP</div>
-            <div className="flex-1">
-              <p className="text-[15px] font-medium">Company card</p>
-              <p className="text-[13px] text-zinc-500 tabular-nums">•••• 4242</p>
+          <p className="text-[15px] font-semibold">Pay with your card</p>
+          <div data-testid="payment-card" className="mt-3 flex items-center gap-3 rounded-xl border border-zinc-200 px-3 py-3">
+            <VisaMark />
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-medium">Visa •••• 4242</p>
+              <p className="text-[13px] text-zinc-500">Your personal card</p>
             </div>
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#cc0000] text-[11px] text-white">✓</span>
+            <span className="flex h-5 w-5 items-center justify-center rounded-full text-[11px] text-white" style={{ background: store.color }}>
+              ✓
+            </span>
           </div>
+          <p className="mt-2.5 text-[13px] leading-snug text-zinc-500">You pay with your own card. If it was for work, Exreim pays you back in seconds.</p>
         </section>
 
         <section className="mt-3 space-y-1.5 rounded-2xl bg-white p-4 text-[15px] shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
           <Row label="Subtotal" value={usd(subtotal)} />
-          <Row label="Estimated tax" value={usd(tax)} />
-          <Row label="Pickup" value="FREE" valueClass="text-emerald-600 font-medium" />
+          <Row label="Tax" value={usd(tax)} />
+          {tip > 0 && <Row label="Tip" value={usd(tip)} />}
           <div className="!mt-3 flex justify-between border-t border-zinc-100 pt-3 text-[17px] font-bold">
             <span>Total</span>
             <span className="tabular-nums">{usd(total)}</span>
@@ -239,53 +187,30 @@ export default function Checkout({ whatsapp = null }: { whatsapp?: WhatsApp | nu
         </section>
 
         {status.kind === "error" && (
-          <div role="alert" className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-[14px] text-red-700">{status.message}</div>
+          <div role="alert" className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-[14px] text-red-700">
+            {status.message}
+          </div>
         )}
 
-        <section className="mt-6 overflow-hidden rounded-2xl border-2 border-dashed border-zinc-300 bg-white">
-          <div className="px-4 pb-2 pt-4">
-            <p className="text-[17px] font-bold tracking-tight">Try to sneak one past it 😈</p>
-            <p className="mt-0.5 text-[13px] text-zinc-500">Buy one of these on the company card and watch the big screen.</p>
-          </div>
-          <ul className="divide-y divide-zinc-100">
-            {SNEAKS.map((x) => (
-              <li key={x.key} className="flex items-center gap-3 px-4 py-3">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-2xl">{x.emoji}</div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-medium leading-tight">{x.label}</p>
-                  <p className="mt-0.5 truncate text-[13px] text-zinc-500">
-                    {x.blurb} · {x.merchant}
-                  </p>
-                </div>
-                <button
-                  onClick={() => pay(x.key)}
-                  disabled={status.kind === "paying"}
-                  className="flex h-10 min-w-[84px] shrink-0 items-center justify-center rounded-full border-2 border-[#cc0000] px-3 text-[14px] font-semibold tabular-nums text-[#cc0000] transition active:scale-95 disabled:opacity-50"
-                >
-                  {status.kind === "paying" && sneaking === x.key ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#cc0000]/30 border-t-[#cc0000]" /> : usd(x.amount ?? 0)}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <p className="mt-6 text-center text-[11px] text-zinc-400">Demo checkout · no real purchase</p>
+        <p className="mt-6 text-center text-[11px] text-zinc-400">Demo store · no real purchase · reimbursements by Exreim</p>
       </main>
 
       <div className="fixed inset-x-0 bottom-0 border-t border-zinc-200 bg-white/95 backdrop-blur" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <div className="mx-auto max-w-md px-4 py-3">
           <button
-            onClick={() => pay("office")}
+            data-testid="place-order"
+            onClick={pay}
             disabled={status.kind === "paying"}
-            className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[#cc0000] text-[17px] font-semibold text-white shadow-[0_6px_16px_rgba(204,0,0,0.25)] transition active:scale-[0.99] active:bg-[#b30000] disabled:opacity-80"
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-full text-[17px] font-semibold text-white transition active:scale-[0.99] disabled:opacity-80"
+            style={{ background: store.color, boxShadow: `0 6px 16px ${store.color}40` }}
           >
-            {status.kind === "paying" && !sneaking ? (
+            {status.kind === "paying" ? (
               <>
                 <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
                 Processing…
               </>
             ) : (
-              <>Place order · {usd(total)}</>
+              <>Pay {usd(total)} · Visa •••• 4242</>
             )}
           </button>
           <p className="mt-2 flex items-center justify-center gap-1 text-[11px] text-zinc-400">
@@ -293,49 +218,206 @@ export default function Checkout({ whatsapp = null }: { whatsapp?: WhatsApp | nu
           </p>
         </div>
       </div>
+    </Shell>
+  );
+}
+
+function Shell({ store, children }: { store: Store; children: React.ReactNode }) {
+  return (
+    <div className="min-h-[100dvh] bg-[#f4f4f5] text-zinc-900 antialiased" style={{ fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" }}>
+      <header className="sticky top-0 z-10 text-white shadow-sm" style={{ background: store.color }}>
+        <div className="mx-auto flex h-14 max-w-md items-center justify-between gap-3 px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/95 text-[20px] shadow-sm" aria-hidden>
+              {store.emoji}
+            </span>
+            <div className="min-w-0 leading-tight">
+              <p data-testid="store-name" className="truncate text-[17px] font-extrabold tracking-tight">
+                {store.name}
+              </p>
+              <p className="truncate text-[11px] font-medium uppercase tracking-[0.12em] opacity-80">{store.tagline}</p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5 text-[13px] font-medium opacity-95">
+            <LockIcon /> Secure
+          </div>
+        </div>
+      </header>
+      {children}
     </div>
   );
 }
 
-function Header() {
-  return (
-    <header className="sticky top-0 z-10 bg-[#cc0000] text-white shadow-sm">
-      <div className="mx-auto flex h-14 max-w-md items-center justify-between px-4">
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-[24px] font-black italic tracking-tight">CVS</span>
-          <span className="text-[15px] font-semibold lowercase tracking-tight opacity-95">pharmacy</span>
-        </div>
-        <div className="flex items-center gap-1.5 text-[13px] font-medium opacity-95">
-          <LockIcon /> Secure
-        </div>
-      </div>
-    </header>
-  );
+type Tone = "paid" | "wait" | "no";
+
+function describe(ev: Ev, total: number, phone: string, wa: boolean): { tone: Tone; title: string; body: string } {
+  const o = ev.outcome;
+  const cut = o.excluded.map((c) => `${c.item}: ${c.reason}`).join(" · ");
+  switch (o.kind) {
+    case "paid":
+      return { tone: "paid", title: `Paid back ${usd(o.paid)} ✓`, body: "Sent to your Visa •••• 4242. Approved in full under company policy." };
+    case "partial":
+      return { tone: "paid", title: `Paid back ${usd(o.paid)} ✓`, body: `Sent to your Visa •••• 4242. ${usd(Math.max(0, total - o.paid))} wasn't covered by policy.` };
+    case "blocked":
+      return { tone: "no", title: "Not reimbursed", body: cut || o.reason || "Company policy doesn't cover this purchase. It stays on your card." };
+    case "personal":
+      return { tone: "no", title: "Marked personal", body: "Nothing to pay back. It stays off the company's books." };
+    case "held":
+      return { tone: "wait", title: "Held for a quick review", body: o.reason || "Finance will take a look. We'll text you when it's paid." };
+    case "texted":
+      return { tone: "wait", title: "Was this for work?", body: `We ${wa ? "messaged" : "texted"} ${phone}${wa ? " on WhatsApp" : ""}. Reply Y or N there, or tap below.` };
+    default:
+      return { tone: "wait", title: "Checking…", body: "Scoring your purchase." };
+  }
 }
 
-type Outcome = { tone: "paid" | "wait" | "no"; title: string; body: string };
+function Success({ store, initial, total, phone, channel, ms }: { store: Store; initial: Ev; total: number; phone: string; channel: Channel; ms: number }) {
+  const [ev, setEv] = useState(initial);
+  const [replying, setReplying] = useState<"Y" | "N" | null>(null);
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const wa = channel === "whatsapp";
+  const settled = SETTLED.has(ev.outcome.kind);
 
-function describe(res: ChargeResponse, total: number): Outcome {
-  const tier = res.score?.tier;
-  const paid = res.payout?.amount ?? null;
-  const cut = res.policy?.excluded ?? [];
-  if (res.policy?.status === "flagged" || res.payout?.status === "held")
-    return { tone: "wait", title: "Held for a quick review", body: res.policy?.message ?? "Finance will take a look. You'll get a text when it's paid." };
-  if (res.action === "reimburse" && paid != null) {
-    const done = res.payout?.status === "paid" || res.payout?.status === "succeeded";
-    const trimmed = paid < total - 0.005;
-    return {
-      tone: "paid",
-      title: done ? `${usd(paid)} paid back to you` : `${usd(paid)} on its way to you`,
-      body: trimmed ? `${usd(round(total - paid))} wasn't covered by policy.` : "Approved in full under company policy.",
+  // the answer can come from WhatsApp, SMS or the buttons below: poll until the charge is settled
+  useEffect(() => {
+    if (settled) return;
+    let alive = true;
+    const stopAt = Date.now() + 15 * 60_000;
+    const id = setInterval(async () => {
+      if (Date.now() > stopAt) return clearInterval(id);
+      try {
+        const r = await fetch(`/demo/api/state?id=${encodeURIComponent(ev.id)}`, { cache: "no-store" });
+        if (!r.ok) return;
+        const p = EvReply.safeParse(await r.json());
+        if (alive && p.success) setEv(p.data.event);
+      } catch {
+        /* next tick */
+      }
+    }, 1500);
+    return () => {
+      alive = false;
+      clearInterval(id);
     };
+  }, [ev.id, settled]);
+
+  async function reply(text: "Y" | "N") {
+    setReplying(text);
+    setReplyError(null);
+    try {
+      const r = await fetch("/demo/api/reply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: ev.id, text }) });
+      const p = EvReply.safeParse(await r.json().catch(() => null));
+      if (!r.ok || !p.success) throw new Error();
+      setEv(p.data.event);
+    } catch {
+      setReplyError("That didn't go through. Tap again.");
+    } finally {
+      setReplying(null);
+    }
   }
-  if (res.outcome === "receipt_requested") return { tone: "wait", title: "Text us the receipt", body: "This one needs a receipt photo. Reply to our text with a picture and you'll be paid in seconds." };
-  if (res.outcome === "rejected" || res.policy?.status === "rejected")
-    return { tone: "no", title: "Not reimbursable", body: cut[0] ? `${cut[0].item}: ${cut[0].reason}` : res.policy?.message ?? "This purchase isn't covered by policy." };
-  if (res.action === "texted" || tier === "unsure") return { tone: "wait", title: "Was this for work?", body: "We just texted you. Reply Y or N and you'll be paid back right away if it was." };
-  if (res.action === "ignored" || tier === "personal") return { tone: "no", title: "Looks like a personal purchase", body: "Nothing to reimburse. If it was for work, reply to our text." };
-  return { tone: "wait", title: "Checking it against policy", body: "Check your texts. Your reimbursement is being reviewed right now." };
+
+  const o = describe(ev, total, phone, wa);
+  const k = ev.outcome.kind;
+  const tier = ev.tier;
+  const steps = [
+    { label: "Charged to your Visa •••• 4242", done: true },
+    { label: tier ? (tier === "work" ? "Scored as a work purchase" : `Scored as ${tier}`) : "Scored", done: Boolean(tier) },
+    { label: k === "personal" ? "Skipped: you said personal" : "Checked against company policy", done: settled || k === "held" },
+    { label: k === "paid" || k === "partial" ? "Paid back to your card" : k === "blocked" || k === "personal" ? "Nothing to pay back" : "Waiting on you", done: settled },
+  ];
+  const badge = o.tone === "paid" ? "bg-emerald-500" : o.tone === "wait" ? "bg-amber-400" : "bg-zinc-400";
+  const dot = o.tone === "paid" ? "bg-emerald-400" : o.tone === "wait" ? "bg-amber-400" : "bg-rose-400";
+
+  return (
+    <Shell store={store}>
+      <main className="mx-auto flex max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
+        <div className={`flex h-16 w-16 animate-[pop_.4s_ease-out] items-center justify-center rounded-full text-3xl text-white shadow-lg ${badge}`}>
+          {o.tone === "paid" ? "✓" : o.tone === "wait" ? "…" : "✕"}
+        </div>
+        <h1 className="mt-5 text-[24px] font-bold tracking-tight">Order placed</h1>
+        <p className="mt-0.5 text-[14px] text-zinc-500">
+          {store.name} · {usd(total)} on Visa •••• 4242
+          <br />
+          <span data-testid="texted-to">
+            {wa ? "Updates on WhatsApp to " : "Texted "}
+            <span className="whitespace-nowrap font-medium text-zinc-700">+1 {phone}</span>
+          </span>
+        </p>
+
+        <section data-testid="reimbursement" data-kind={k} className="mt-7 w-full animate-[rise_.5s_.15s_ease-out_both] overflow-hidden rounded-3xl bg-zinc-950 text-left text-white shadow-xl">
+          <div className="p-5">
+            <div className="flex items-center gap-2 text-[12px] font-medium uppercase tracking-[0.14em] text-zinc-400">
+              <span className={`h-2 w-2 rounded-full ${dot} ${settled ? "" : "animate-pulse"}`} /> Reimbursement
+            </div>
+            <p data-testid="outcome-title" className="mt-2 text-[26px] font-semibold leading-tight tracking-tight tabular-nums">
+              {o.title}
+            </p>
+            <p className="mt-1.5 text-[14px] leading-snug text-zinc-400">{o.body}</p>
+            {(k === "partial" || k === "blocked") && ev.outcome.excluded.length > 0 && (
+              <ul className="mt-3 space-y-1 text-[13px]">
+                {ev.outcome.excluded.map((c) => (
+                  <li key={`${c.item}-${c.reason}`} className="flex justify-between gap-3 text-zinc-400">
+                    <span className="min-w-0">
+                      <span className="block truncate">
+                        <span className="text-rose-400">−</span> {c.item}
+                      </span>
+                      <span className="block pl-3 text-[12px] text-zinc-500">{c.reason}</span>
+                    </span>
+                    <span className="shrink-0 tabular-nums">{usd(c.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <ol className="space-y-2.5 border-t border-white/10 px-5 py-4">
+            {steps.map((s) => (
+              <li key={s.label} className="flex items-center gap-3 text-[14px]">
+                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${s.done ? "bg-emerald-500 text-white" : "border border-dashed border-zinc-600 text-zinc-500"}`}>{s.done ? "✓" : ""}</span>
+                <span className={s.done ? "text-zinc-100" : "text-zinc-500"}>{s.label}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="border-t border-white/10 px-5 py-3 text-[12px] text-zinc-500">Decided in {ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`}, before you left the checkout.</p>
+        </section>
+
+        {k === "texted" && (
+          <div data-testid="text-reply" className="mt-4 w-full rounded-2xl bg-white p-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+            <p className="text-[12px] font-medium uppercase tracking-[0.12em] text-zinc-400">{wa ? "WhatsApp" : "Text message"} to +1 {phone}</p>
+            <p className="mt-2 inline-block max-w-[90%] rounded-2xl rounded-bl-sm bg-zinc-100 px-3 py-2 text-[15px] leading-snug text-zinc-800">
+              You spent {usd(total)} at {store.name}. Work expense? Reply Y or N
+            </p>
+            <p className="mt-3 text-[13px] text-zinc-500">Reply in {wa ? "WhatsApp" : "your texts"}, or answer here:</p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button data-testid="reply-y" disabled={!!replying} onClick={() => reply("Y")} className="h-12 rounded-full bg-emerald-500 text-[16px] font-semibold text-white disabled:opacity-60">
+                {replying === "Y" ? "Sending…" : "Y · work"}
+              </button>
+              <button data-testid="reply-n" disabled={!!replying} onClick={() => reply("N")} className="h-12 rounded-full bg-zinc-200 text-[16px] font-semibold text-zinc-800 disabled:opacity-60">
+                {replying === "N" ? "Sending…" : "N · personal"}
+              </button>
+            </div>
+            {replyError && (
+              <p role="alert" className="mt-2 text-[13px] font-medium text-red-600">
+                {replyError}
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className="mt-4 flex w-full items-center gap-3 rounded-2xl bg-white p-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+          <span className="text-2xl" aria-hidden>
+            {wa ? <WaIcon /> : "💬"}
+          </span>
+          <p className="text-[14px] leading-snug text-zinc-700">
+            We {wa ? "messaged" : "texted"} <span className="whitespace-nowrap font-medium">+1 {phone}</span>
+            {wa ? " on WhatsApp" : ""} with the details. This screen updates on its own.
+          </p>
+        </div>
+        <button onClick={() => window.location.reload()} className="mt-6 text-[14px] font-medium" style={{ color: store.color }}>
+          Start a new order
+        </button>
+      </main>
+      <style>{`@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}@keyframes rise{0%{transform:translateY(10px);opacity:0}100%{transform:none;opacity:1}}`}</style>
+    </Shell>
+  );
 }
 
 function WhatsAppOptIn({ wa, on, onChange }: { wa: WhatsApp; on: boolean; onChange: (on: boolean) => void }) {
@@ -379,6 +461,14 @@ function WhatsAppOptIn({ wa, on, onChange }: { wa: WhatsApp; on: boolean; onChan
   );
 }
 
+function VisaMark() {
+  return (
+    <div className="flex h-8 w-12 shrink-0 items-center justify-center rounded-md bg-[#1a1f71] text-[13px] font-black italic tracking-tight text-white" aria-label="Visa">
+      VISA
+    </div>
+  );
+}
+
 function WaIcon({ white = false }: { white?: boolean }) {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden fill={white ? "#fff" : "#25D366"}>
@@ -387,124 +477,11 @@ function WaIcon({ white = false }: { white?: boolean }) {
   );
 }
 
-function Success({ order, total, phone, channel = "sms", res: initial, ms, eventId }: { order: string; total: number; phone: string; channel?: Channel; res: ChargeResponse; ms: number; eventId: string | null }) {
-  const wa = channel === "whatsapp";
-  const [res, setRes] = useState(initial);
-  const [replying, setReplying] = useState<"Y" | "N" | null>(null);
-  const o = describe(res, total);
-  const waitingOnYou = res.action === "texted" && o.tone === "wait";
-  // DEMO_MODE texts are simulated, so the reply happens right here (same pipeline as an SMS reply)
-  async function reply(text: "Y" | "N") {
-    setReplying(text);
-    try {
-      await fetch("/api/demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "reply", phone: `+1${digits(phone)}`, text }) });
-      for (let i = 0; i < 20 && eventId; i++) {
-        const st: unknown = await (await fetch("/demo/api/state", { cache: "no-store" })).json();
-        const evs = z.looseObject({ events: z.array(z.unknown()) }).safeParse(st);
-        const mine = evs.success ? evs.data.events.map((e) => fromEvent({ event: e })).find((e) => e?.id === eventId) : null;
-        if (mine && mine.res.action !== "texted") {
-          setRes(mine.res);
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 400));
-      }
-    } finally {
-      setReplying(null);
-    }
-  }
-  const cut = res.policy?.excluded ?? [];
-  const steps = [
-    { label: "Charged to company card", done: true },
-    { label: res.score?.tier ? (res.score.tier === "work" ? "Scored as a work purchase" : `Scored as ${res.score.tier}`) : "Scored", done: Boolean(res.score) },
-    { label: "Checked against policy", done: Boolean(res.policy) || o.tone !== "wait" },
-    { label: o.tone === "paid" ? "Paid back" : o.tone === "no" ? "Closed" : "Waiting on you", done: o.tone !== "wait" },
-  ];
-  const dot = o.tone === "paid" ? "bg-emerald-400" : o.tone === "wait" ? "bg-amber-400" : "bg-zinc-500";
-  return (
-    <div className="min-h-[100dvh] bg-[#f4f4f5] text-zinc-900 antialiased" style={{ fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" }}>
-      <Header />
-      <main className="mx-auto flex max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
-        <div className="flex h-16 w-16 animate-[pop_.4s_ease-out] items-center justify-center rounded-full bg-emerald-500 text-3xl text-white shadow-[0_10px_30px_rgba(16,185,129,0.35)]">✓</div>
-        <h1 className="mt-5 text-[24px] font-bold tracking-tight">Order placed</h1>
-        <p className="mt-0.5 text-[14px] text-zinc-500">
-          Order #{order} · {usd(total)}
-          <br />
-          {wa ? "Updates on WhatsApp to " : "Receipt texted to "}<span className="whitespace-nowrap">{phone}</span>
-        </p>
-
-        <section className="mt-7 w-full animate-[rise_.5s_.15s_ease-out_both] overflow-hidden rounded-3xl bg-zinc-950 text-left text-white shadow-xl">
-          <div className="p-5">
-            <div className="flex items-center gap-2 text-[12px] font-medium uppercase tracking-[0.14em] text-zinc-400">
-              <span className={`h-2 w-2 rounded-full ${dot}`} /> Reimbursement
-            </div>
-            <p className="mt-2 text-[26px] font-semibold leading-tight tracking-tight tabular-nums">{o.title}</p>
-            <p className="mt-1.5 text-[14px] leading-snug text-zinc-400">{o.body}</p>
-            {cut.length > 0 && (
-              <ul className="mt-3 space-y-1 text-[13px]">
-                {cut.map((c) => (
-                  <li key={`${c.item}-${c.reason}`} className="flex justify-between gap-3 text-zinc-400">
-                    <span className="min-w-0">
-                      <span className="block truncate">
-                        <span className="text-rose-400">−</span> {c.item}
-                      </span>
-                      <span className="block pl-3 text-[12px] text-zinc-500">{c.reason}</span>
-                    </span>
-                    <span className="shrink-0 tabular-nums">{usd(c.amount)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <ol className="space-y-2.5 border-t border-white/10 px-5 py-4">
-            {steps.map((s, i) => (
-              <li key={s.label} className="flex animate-[rise_.4s_ease-out_both] items-center gap-3 text-[14px]" style={{ animationDelay: `${0.3 + i * 0.15}s` }}>
-                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${s.done ? "bg-emerald-500 text-white" : "border border-dashed border-zinc-600 text-zinc-500"}`}>{s.done ? "✓" : ""}</span>
-                <span className={s.done ? "text-zinc-100" : "text-zinc-500"}>{s.label}</span>
-              </li>
-            ))}
-          </ol>
-          <p className="border-t border-white/10 px-5 py-3 text-[12px] text-zinc-500">Decided in {ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`}, before you left the checkout.</p>
-        </section>
-
-        {waitingOnYou && (
-          <div data-testid="text-reply" className="mt-4 w-full rounded-2xl bg-white p-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
-            <p className="text-[12px] font-medium uppercase tracking-[0.12em] text-zinc-400">{wa ? "WhatsApp" : "Text message"}</p>
-            {wa && <p className="mt-1 text-[13px] text-zinc-500">Reply Y or N in WhatsApp, or tap below.</p>}
-            <p className="mt-2 inline-block max-w-[90%] rounded-2xl rounded-bl-sm bg-zinc-100 px-3 py-2 text-[15px] leading-snug text-zinc-800">
-              You spent {usd(total)} here. Work expense? Reply Y or N
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <button data-testid="reply-y" disabled={!!replying} onClick={() => reply("Y")} className="h-12 rounded-full bg-emerald-500 text-[16px] font-semibold text-white disabled:opacity-60">
-                {replying === "Y" ? "Sending…" : "Y · work"}
-              </button>
-              <button data-testid="reply-n" disabled={!!replying} onClick={() => reply("N")} className="h-12 rounded-full bg-zinc-200 text-[16px] font-semibold text-zinc-800 disabled:opacity-60">
-                {replying === "N" ? "Sending…" : "N · personal"}
-              </button>
-            </div>
-          </div>
-        )}
-        <div className="mt-4 flex w-full items-center gap-3 rounded-2xl bg-white p-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
-          <span className="text-2xl" aria-hidden>
-            {wa ? <WaIcon /> : "💬"}
-          </span>
-          <p className="text-[14px] leading-snug text-zinc-700">
-            We {wa ? "messaged" : "texted"} <span className="whitespace-nowrap">{phone}</span> {wa ? "on WhatsApp " : ""}with the details. Reply to that {wa ? "message" : "text"} if anything looks wrong.
-          </p>
-        </div>
-        <button onClick={() => window.location.reload()} className="mt-6 text-[14px] font-medium text-[#cc0000]">
-          Start a new order
-        </button>
-      </main>
-      <style>{`@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}@keyframes rise{0%{transform:translateY(10px);opacity:0}100%{transform:none;opacity:1}}`}</style>
-    </div>
-  );
-}
-
-function Row({ label, value, valueClass = "" }: { label: string; value: string; valueClass?: string }) {
+function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between">
       <span className="text-zinc-600">{label}</span>
-      <span className={`tabular-nums ${valueClass}`}>{value}</span>
+      <span className="tabular-nums">{value}</span>
     </div>
   );
 }

@@ -56,7 +56,7 @@ async function putDinnerOnCalendar(phone: string) {
       kind: "client_dinner",
       start: new Date(Date.now() - 90 * 60_000).toISOString(),
       end: new Date(Date.now() + 30 * 60_000).toISOString(),
-      location: { lat: DEMO_OFFICE.lat, lng: DEMO_OFFICE.lng, label: "Carbone" },
+      location: { lat: DEMO_OFFICE.lat, lng: DEMO_OFFICE.lng, label: "Bayside Grill" },
     });
   } catch (e) {
     console.error("[demo] calendar insert failed", e);
@@ -103,8 +103,9 @@ async function postCharge(origin: string, p: Purchase, phone: string): Promise<{
       timestamp: new Date().toISOString(),
       // in-store buys happen at the store next to the office; a subscription is online: no place, no cart
       ...(p.scenario === "netflix" ? {} : { items: p.items, lat: DEMO_OFFICE.lat, lng: DEMO_OFFICE.lng }),
-      // office cart + sneaks: always ask (DEMO_MODE), so the Y/N text fires and policy has the last word
-      demo: p.scenario === "office" || p.scenario === "beer" || p.scenario === "giftcard",
+      // Corner Pharmacy + sneaks: always ask (DEMO_MODE), so the Y/N text fires and policy has the last word.
+      // Paperline, the client dinner and the bar tab are claimed as work: straight to policy.
+      demo: p.scenario === "office" || p.scenario === "beer" || p.scenario === "giftcard" ? true : p.scenario === "netflix" ? false : "work",
       // the dinner is work because of the calendar; the cart still goes to policy (drinks get cut)
       ...(p.scenario === "dinner" ? { scoreCart: false } : {}),
     }),
@@ -175,7 +176,7 @@ function localSignals(p: Purchase, result: PolicyResult): { signals: Signal[]; t
     signals.push({ label: "Calendar", note: "no meeting", lean: "neutral", strength: 0.2 });
     signals.push({ label: "Location", note: "online, not at the office", lean: "personal", strength: 0.6 });
   } else {
-    signals.push({ label: "Merchant", note: p.scenario === "dinner" ? "Carbone · restaurant near client HQ" : "CVS Pharmacy · drugstore, mixed use", lean: p.scenario === "dinner" ? "work" : "neutral", strength: 0.5 });
+    signals.push({ label: "Merchant", note: p.scenario === "dinner" ? "Bayside Grill · restaurant near client HQ" : `${p.merchant} · ${p.category}`, lean: p.scenario === "dinner" ? "work" : "neutral", strength: 0.5 });
     signals.push({ label: "Location", note: "2 blocks from the office", lean: "work", strength: 0.7 });
     signals.push(
       p.scenario === "dinner"

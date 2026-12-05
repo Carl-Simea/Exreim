@@ -194,11 +194,11 @@ export function sampleData(days = 60): SampleData {
 
       if (weekday) {
         if (chance(0.5)) add(emp, day, 12, Math.floor(between(0, 59)), pick(["Sweetgreen", "Chipotle", "Pret A Manger", "Dig"]), "restaurant", money(11, 19), chance(0.15) ? "work" : "personal");
-        if (chance(emp.sales ? 0.14 : 0.04)) add(emp, day, 20, 30, pick(["Le Bernardin", "Marea", "The Smith", "Gallaghers Steakhouse", "Carbone"]), "restaurant", money(120, 460), "work");
+        if (chance(emp.sales ? 0.14 : 0.04)) add(emp, day, 20, 30, pick(["Le Bernardin", "Marea", "The Smith", "Gallaghers Steakhouse", "Bayside Grill"]), "restaurant", money(120, 460), "work");
         if (chance(emp.sales ? 0.18 : 0.05)) add(emp, day, Math.floor(between(9, 18)), 10, pick(["Uber", "Lyft"]), "rideshare", money(12, 78), "work");
         if (chance(0.06)) add(emp, day, 10, 15, "Starbucks", "coffee", money(6, 24), "work");
         if (chance(emp.role === "Office Manager" ? 0.25 : 0.04)) add(emp, day, 14, 20, pick(["Staples", "Office Depot"]), "office_supplies", money(18, 160), "work");
-        if (chance(emp.role === "Office Manager" ? 0.18 : 0.05)) add(emp, day, 15, 5, "CVS Pharmacy", "pharmacy", money(8, 70), chance(0.6) ? "work" : "personal");
+        if (chance(emp.role === "Office Manager" ? 0.18 : 0.05)) add(emp, day, 15, 5, "Corner Pharmacy", "pharmacy", money(8, 70), chance(0.6) ? "work" : "personal");
       } else {
         if (chance(0.04)) add(emp, day, 13, 0, pick(["Staples", "Uber", "Starbucks"]), pick(["office_supplies", "rideshare", "coffee"]), money(10, 80), "work");
         if (chance(0.45)) add(emp, day, 19, 30, pick(["Joe's Pizza", "Via Carota", "Lucali", "Tacombi"]), "restaurant", money(30, 180), "personal", { lat: home.lat + 0.03, lng: home.lng - 0.01 });

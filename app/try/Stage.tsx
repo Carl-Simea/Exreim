@@ -184,7 +184,7 @@ export default function Stage() {
             <div className="mt-4 flex flex-wrap gap-2">
               {phase === "idle" && (
                 <button data-testid="buy" onClick={buy} className="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400">
-                  Buy with company card
+                  Buy with your card
                 </button>
               )}
               {phase === "asked" && (
@@ -380,7 +380,7 @@ function ClientDinner() {
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,360px)_1fr]">
         <ReceiptBoxes sample="dinner" />
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
-          <p className="text-sm text-zinc-300">Carbone · on the calendar as &quot;Dinner w/ Northwind exec team&quot;</p>
+          <p className="text-sm text-zinc-300">Bayside Grill · on the calendar as &quot;Dinner w/ Northwind exec team&quot;</p>
           <button onClick={run} disabled={busy} className="mt-3 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50">
             {busy ? "Charging…" : "Charge the dinner"}
           </button>

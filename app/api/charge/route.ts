@@ -19,6 +19,7 @@ export const runtime = "nodejs";
 
 // middle of the unsure band (tuned thresholds 0.44..0.49)
 const DEMO_UNSURE_SCORE = 0.465;
+const DEMO_WORK_SCORE = 0.86;
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,9 @@ const ChargeBody = z.object({
   lng: z.coerce.number().optional(),
   timestamp: z.string().optional(),
   // demo checkout: in DEMO_MODE the charge always lands in "unsure" so the Y/N text fires
-  demo: z.boolean().optional(),
+  // true / "unsure": always ask. "work": the store is plainly work (office supplies, client dinner,
+  // a bar tab claimed as work), so skip the question and let policy have the last word.
+  demo: z.union([z.boolean(), z.enum(["unsure", "work"])]).optional(),
   // false: the cart goes to policy (line-item cuts) but not to scoring, e.g. a client dinner whose
   // bill has wine on it is still a work dinner because of the calendar, not the basket
   scoreCart: z.boolean().optional(),
@@ -100,14 +103,18 @@ export async function POST(req: Request) {
     ];
   }
   const score = scoreTransaction(tx, ctx);
-  // demo checkout in DEMO_MODE, or the /phone demo button in SMS_MODE=sim: always ask, so the live
+  // demo checkout in DEMO_MODE, or the /phone demo buttons in SMS_MODE=sim: force the tier so the live
   // demo shows the text -> Y -> paid loop every time. Real charges (no `demo` flag) are never forced.
-  if ((isDemo() || isSimSms()) && body.demo && score.tier !== "unsure") {
-    score.tier = "unsure";
-    score.score = DEMO_UNSURE_SCORE;
-    score.reason = isDemo()
-      ? `$${tx.amount.toFixed(2)} at ${tx.merchant}: office supplies, but not every item is clearly for work. Was this a work expense?`
-      : `$${tx.amount.toFixed(2)} at ${tx.merchant}: ${score.signals.join("; ") || "not clearly work or personal"}. Was this a work expense?`;
+  const want = body.demo === "work" ? "work" : body.demo ? "unsure" : null;
+  if ((isDemo() || isSimSms()) && want && score.tier !== want) {
+    score.tier = want;
+    score.score = want === "work" ? DEMO_WORK_SCORE : DEMO_UNSURE_SCORE;
+    score.reason =
+      want === "work"
+        ? `$${tx.amount.toFixed(2)} at ${tx.merchant}: bought for work, near the office, during work hours.`
+        : isDemo()
+          ? `$${tx.amount.toFixed(2)} at ${tx.merchant}: office supplies, but not every item is clearly for work. Was this a work expense?`
+          : `$${tx.amount.toFixed(2)} at ${tx.merchant}: ${score.signals.join("; ") || "not clearly work or personal"}. Was this a work expense?`;
   }
   // gemini rewrites the reason for "unsure" charges. Capped so a slow model can't eat the
   // "paid back in under 5s" budget; skipped in demo mode. The template reason is the fallback.

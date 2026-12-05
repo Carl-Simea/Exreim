@@ -38,7 +38,7 @@ const LGA = { lat: 40.7769, lng: -73.874 };
 
 const restaurantsNearOffice = ["Keens Steakhouse", "The Smith Midtown", "Le Bernardin", "Gallaghers Steakhouse", "Marea"];
 const lunchSpots = ["Sweetgreen", "Chipotle", "Pret A Manger", "Joe & The Juice", "Dig"];
-const neighborhoodSpots = ["Joe's Pizza", "Sushi Nakazawa", "Carbone", "Lucali", "Via Carota"];
+const neighborhoodSpots = ["Joe's Pizza", "Sushi Nakazawa", "Bayside Grill", "Lucali", "Via Carota"];
 const clientNames = ["Northwind", "Globex", "Initech", "Umbrella Health", "Stark Logistics"];
 
 // ---------- people ----------
@@ -204,9 +204,9 @@ export function buildSeedData(now = new Date()): SeedData {
         if (chance(0.06)) {
           charge(emp, day, int(10, 16), int(0, 59), "Staples", "office_supplies", money(18, 140), jitter(OFFICE, 0.003), { work: true });
         }
-        // CVS near office mid-day: genuinely ambiguous
+        // Corner Pharmacy near office mid-day: genuinely ambiguous
         if (chance(0.05)) {
-          charge(emp, day, int(11, 16), int(0, 59), "CVS Pharmacy", "pharmacy", money(6, 42), jitter(OFFICE, 0.003));
+          charge(emp, day, int(11, 16), int(0, 59), "Corner Pharmacy", "pharmacy", money(6, 42), jitter(OFFICE, 0.003));
         }
         // Client dinner w/ matching calendar event (sales-y people do more)
         if (chance(isMaya ? 0.12 : 0.05)) {
@@ -244,7 +244,7 @@ export function buildSeedData(now = new Date()): SeedData {
         }
       }
       if (chance(workday ? 0.03 : 0.12)) {
-        charge(emp, day, int(9, 20), int(0, 59), "CVS Pharmacy", "pharmacy", money(5, 55), jitter(emp.home, 0.004));
+        charge(emp, day, int(9, 20), int(0, 59), "Corner Pharmacy", "pharmacy", money(5, 55), jitter(emp.home, 0.004));
       }
       // Netflix bills on the 3rd
       if (day.getUTCDate() === 3) {
@@ -279,7 +279,7 @@ export function buildSeedData(now = new Date()): SeedData {
     charge(maya, wed, 12, 15, "Sweetgreen", "restaurant", 16.4, CHICAGO_CLIENT, chi);
     charge(maya, wed, 21, 40, "RPM Steak", "restaurant", 612.5, CHICAGO_CLIENT, chi);
     charge(maya, wed, 22, 5, "Uber", "rideshare", 12.9, CHICAGO_CLIENT, chi);
-    charge(maya, wed, 15, 10, "CVS Pharmacy", "pharmacy", 23.67, CHICAGO_HOTEL, { tz: CHI }); // personal
+    charge(maya, wed, 15, 10, "Corner Pharmacy", "pharmacy", 23.67, CHICAGO_HOTEL, { tz: CHI }); // personal
 
     charge(maya, thu, 7, 45, "Starbucks", "coffee", 6.75, CHICAGO_HOTEL, chi);
     charge(maya, thu, 11, 0, "Hilton Chicago", "hotel", 687.42, CHICAGO_HOTEL, chi);
