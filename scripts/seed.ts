@@ -79,7 +79,6 @@ const restaurantsNearOffice = [
 ];
 const lunchSpots = ["Sweetgreen", "Chipotle", "Pret A Manger", "Joe & The Juice", "Dig"];
 const neighborhoodSpots = ["Joe's Pizza", "Sushi Nakazawa", "Carbone", "Lucali", "Via Carota"];
-const chicagoRestaurants = ["RPM Steak", "Girl & The Goat", "Au Cheval", "Portillo's"];
 
 // ---------- people ----------
 
