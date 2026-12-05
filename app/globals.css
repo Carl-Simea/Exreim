@@ -1,29 +1,39 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
+  --color-brand: #1e3a8a;
+  --color-brand-hover: #1c357c;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+}
+
+html {
+  font-size: 16px;
 }
 
 body {
-  background: #08090a;
-  color: #e4e4e7;
+  background: #ffffff;
+  color: #111827;
+  font-size: 14px;
+  line-height: 20px;
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: "ss01", "cv11";
+  font-feature-settings: "cv11", "ss01";
 }
 
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(60rem 30rem at 50% -10rem, rgba(52, 211, 153, 0.06), transparent 70%);
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 ::selection {
-  background: rgba(52, 211, 153, 0.3);
+  background: rgba(30, 58, 138, 0.15);
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
 }
