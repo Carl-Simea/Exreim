@@ -56,7 +56,7 @@ test("weekend groceries the employee marked N -> personal", () => {
   );
   assert.equal(r.tier, "personal");
   assert.equal(r.merchant.name, "Whole Foods Market");
-  assert.match(r.explanation, /groceries is usually personal/);
+  assert.match(r.explanation, /groceries are usually personal/);
 });
 
 test("hotel inside an explicit trip, nothing else -> not personal", () => {
@@ -95,7 +95,7 @@ test("getScoreBreakdown returns one bar per signal", async () => {
   const b = await getScoreBreakdown(dinner, ctx);
   assert.deepEqual(
     b.bars.map((x) => x.key),
-    ["calendar", "trip", "office", "merchantType", "feedback", "receipt"]
+    ["calendar", "trip", "office", "merchantType", "feedback", "receipt", "shipping", "recurring", "role"]
   );
   assert.equal(b.tier, "work");
   assert.ok(b.bars.every((x) => x.label && x.value >= 0 && x.value <= 1));

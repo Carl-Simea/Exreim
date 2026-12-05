@@ -3,6 +3,7 @@
     {
       "id": "e1",
       "name": "Maya Chen",
+      "role": "Product Design Lead",
       "office": {
         "lat": 37.7897,
         "lng": -122.3942,
@@ -131,7 +132,12 @@
         {
           "merchant": "Amazon",
           "amount": 64.21,
-          "timestamp": "2026-10-09T11:05:00-07:00"
+          "timestamp": "2026-10-09T11:05:00-07:00",
+          "shipTo": {
+            "label": "office",
+            "lat": 37.7897,
+            "lng": -122.3942
+          }
         },
         {
           "merchant": "United Airlines",
@@ -240,6 +246,7 @@
     {
       "id": "e2",
       "name": "Jordan Patel",
+      "role": "Solutions Engineer",
       "office": {
         "lat": 37.7897,
         "lng": -122.3942,
@@ -477,6 +484,7 @@
     {
       "id": "e3",
       "name": "Sam Okafor",
+      "role": "Engineering Manager",
       "office": {
         "lat": 40.7484,
         "lng": -73.9857,

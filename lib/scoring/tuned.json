@@ -1,16 +1,19 @@
 {
   "weights": {
-    "calendar": 0.21,
-    "trip": 0.15,
-    "office": 0.05,
-    "merchantType": 0.37,
+    "calendar": 0.12,
+    "trip": 0.13,
+    "office": 0.08,
+    "merchantType": 0.13,
     "feedback": 0.17,
-    "receipt": 0.05
+    "receipt": 0.07,
+    "shipping": 0.17,
+    "recurring": 0.02,
+    "role": 0.12
   },
-  "workThreshold": 0.48,
-  "unsureThreshold": 0.29,
-  "unconfirmedTripValue": 0.13,
-  "neutralFeedback": 0.25,
+  "workThreshold": 0.49,
+  "unsureThreshold": 0.44,
+  "unconfirmedTripValue": 0.4,
+  "neutralFeedback": 0.68,
   "learnAfter": 3,
   "halfLifeDays": 60
 }

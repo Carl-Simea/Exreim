@@ -16,7 +16,17 @@ export const SPEC_CONFIG: ScoringConfig = {
 
 const unit = z.number().min(0).max(1);
 const ConfigSchema = z.object({
-  weights: z.object({ calendar: unit, trip: unit, office: unit, merchantType: unit, feedback: unit, receipt: unit }),
+  weights: z.object({
+    calendar: unit,
+    trip: unit,
+    office: unit,
+    merchantType: unit,
+    feedback: unit,
+    receipt: unit,
+    shipping: unit.default(0),
+    recurring: unit.default(0),
+    role: unit.default(0),
+  }),
   workThreshold: unit,
   unsureThreshold: unit,
   unconfirmedTripValue: unit,

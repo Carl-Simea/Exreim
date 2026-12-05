@@ -2,6 +2,7 @@ import { DEFAULT_CONFIG } from "./config";
 import { getMemory, toFeedback } from "./memory";
 import { resolveMerchant, resolveMerchantSync } from "./merchant";
 import { allSignals } from "./signals";
+import { giftGuard } from "./signals2";
 import { tagBillable } from "./clients";
 import { inferTrips } from "./trips";
 import type {
@@ -42,6 +43,9 @@ export const SIGNAL_LABELS: Record<SignalKey, string> = {
   merchantType: "Merchant type",
   feedback: "Your past answers",
   receipt: "Email receipt",
+  shipping: "Ship-to address",
+  recurring: "Repeat purchase",
+  role: "Your role",
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -116,8 +120,16 @@ export function scoreTransaction(tx: Transaction, context: ScoringContext, opts:
   if (learned === "personal") score = Math.min(score, cfg.unsureThreshold - 0.01);
   score = Math.round(Math.min(1, score) * 1000) / 1000;
 
-  const tier = tierFor(score, cfg);
-  const reason = explainScore(tx, tier, breakdown, m, learned);
+  let tier = tierFor(score, cfg);
+  // gift guard: souvenirs on a trip look like work by time/place alone; a person confirms those
+  const guard = tier === "work" && learned !== "work" ? giftGuard(m, breakdown) : null;
+  if (guard) {
+    score = Math.min(score, Math.round((cfg.workThreshold - 0.001) * 1000) / 1000);
+    tier = "unsure";
+  }
+  const reason = guard
+    ? `$${tx.amount.toFixed(2)} at ${m.name} looks like a gift or souvenir ${guard}, so it needs a quick yes or no before it's paid.`
+    : explainScore(tx, tier, breakdown, m, learned);
   const history = ctx.billingHistory?.filter((h) => h.merchant === m.name);
   const billable = tier === "personal" ? undefined : tagBillable(tx, ctx, breakdown, trips, tier, history) ?? undefined;
   return {
@@ -130,6 +142,7 @@ export function scoreTransaction(tx: Transaction, context: ScoringContext, opts:
     breakdown,
     bars: toBars(breakdown),
     learned,
+    guard: guard ?? undefined,
     billable,
   };
 }
