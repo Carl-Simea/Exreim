@@ -5,7 +5,7 @@ import DemoScreen from "./DemoScreen";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Live demo · Instant Reimbursement",
+  title: "Live demo",
   description: "Scan, buy, text Y, get paid back. Live.",
 };
 

@@ -8,12 +8,13 @@ import { loadBacktestData } from "./data";
 import { runView } from "./run";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Backtest · Instant Reimbursement" };
+export const metadata: Metadata = { title: "Backtest" };
 
 export default async function BacktestPage() {
   const [policy, data, rates, prices] = await Promise.all([getActivePolicy(), loadBacktestData(), getCachedPerDiemRates(), getCachedMarketPrices()]);
   const view = runView(data, policy.rules, rates.rates, prices);
   return (
+    <div className="min-h-screen bg-[#08090a] text-zinc-200">
     <Backtest
       initialText={policy.text}
       initialRules={policy.rules}
@@ -21,5 +22,6 @@ export default async function BacktestPage() {
       initialView={view}
       live={{ gemini: geminiConfigured(), archil: archilConfigured(), nimble: nimbleConfigured(), mongo: data.source === "mongodb" }}
     />
+    </div>
   );
 }

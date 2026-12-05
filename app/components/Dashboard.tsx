@@ -240,7 +240,7 @@ export default function Dashboard({ data, tab }: { data: DashboardData; tab: Tab
         <div>
           <div className="flex items-center gap-3">
             <div className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-400 text-sm font-bold text-emerald-950">R</div>
-            <h1 className="text-lg font-semibold tracking-tight text-zinc-100">Instant Reimbursement</h1>
+            <h1 className="text-lg font-semibold tracking-tight text-zinc-100">Exreim</h1>
             <LiveDot mode={live} />
           </div>
           <p className="mt-2 text-sm text-zinc-500">Spots work charges and pays people back in seconds. No receipts, no expense reports.</p>

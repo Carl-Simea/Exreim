@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import type { DashboardData, FeedItem } from "@/lib/dashboard";
 import { duration, usd } from "@/lib/format";
 import type { Tier } from "@/lib/types";
-import { resetDemo } from "../actions";
+import { prepareSimulation, resetDemo } from "../actions";
 import { Card, PoweredBy, Ticker, TimeAgo } from "../components/ui";
 import QRCode from "./QRCode";
 
@@ -245,15 +245,29 @@ export default function DemoScreen({ data, error, appUrl }: { data: DashboardDat
       router.refresh();
     });
 
+  const [sim, setSim] = useState<string | null>(null);
+  const simulate = async () => {
+    setMsg(null);
+    const prep = await prepareSimulation();
+    if (!prep.ok) return setMsg({ ok: false, text: prep.error });
+    for (let i = 0; i < prep.charges.length; i++) {
+      setSim(`Simulating ${i + 1}/${prep.charges.length}`);
+      await fetch("/api/charge", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(prep.charges[i]) }).catch(() => null);
+      router.refresh();
+      await new Promise((r) => setTimeout(r, 30_000 / prep.charges.length));
+    }
+    setSim(null);
+  };
+
   const byTier = (t: Tier) => (data?.feed ?? []).filter((f) => f.tier === t);
 
   return (
-    <main className="mx-auto flex min-h-[100dvh] max-w-[1600px] flex-col px-5 py-6 sm:px-10 sm:py-8">
+    <div className="min-h-[100dvh] bg-[#08090a] text-zinc-200"><main className="mx-auto flex min-h-[100dvh] max-w-[1600px] flex-col px-5 py-6 sm:px-10 sm:py-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="grid h-9 w-9 place-items-center rounded-lg bg-emerald-400 text-sm font-bold text-emerald-950">R</div>
+          <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#1e3a8a] text-sm font-bold text-white">E</div>
           <div>
-            <h1 className="text-lg font-semibold tracking-tight text-zinc-100">Instant Reimbursement</h1>
+            <h1 className="text-lg font-semibold tracking-tight text-zinc-100">Exreim</h1>
             <p className="text-xs text-zinc-500">Live demo</p>
           </div>
           <span className="ml-2">
@@ -273,6 +287,13 @@ export default function DemoScreen({ data, error, appUrl }: { data: DashboardDat
               </motion.span>
             )}
           </AnimatePresence>
+          <button
+            onClick={simulate}
+            disabled={starting || sim != null}
+            className="h-10 rounded-lg border border-white/10 px-4 text-sm font-medium tabular-nums text-zinc-300 transition hover:bg-white/5 disabled:opacity-60"
+          >
+            {sim ?? "Simulate day"}
+          </button>
           <Link href="/" className="h-10 rounded-lg border border-white/10 px-4 text-sm font-medium leading-10 text-zinc-300 transition hover:bg-white/5">
             Full dashboard
           </Link>
@@ -332,6 +353,6 @@ export default function DemoScreen({ data, error, appUrl }: { data: DashboardDat
           </div>
         </div>
       </div>
-    </main>
+    </main></div>
   );
 }

@@ -6,7 +6,7 @@ import { moneyFlow, type MoneyFlow } from "@/lib/payout/rebill";
 import { latencyReport, type LatencyReport } from "@/lib/payout/timing";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Money back in · Instant Reimbursement Agent" };
+export const metadata: Metadata = { title: "Client rebills" };
 
 export default async function RebillsPage() {
   // server render with real numbers so the page paints instantly; the panel keeps it live
@@ -15,7 +15,7 @@ export default async function RebillsPage() {
     latencyReport(8).catch((): LatencyReport | null => null),
   ]);
   return (
-    <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
+    <div className="min-h-screen bg-[#08090a] text-zinc-200"><main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
       <Link href="/" className="text-sm text-zinc-500 transition hover:text-zinc-300">
         ← Dashboard
       </Link>
@@ -28,6 +28,6 @@ export default async function RebillsPage() {
         <MoneyFlowPanel initial={initial} />
         <LatencyPanel initial={latency} />
       </div>
-    </main>
+    </main></div>
   );
 }
