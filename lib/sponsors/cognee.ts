@@ -80,3 +80,52 @@ export function parseFeedbackLines(text: string, employeeId: string): CogneeFeed
   }
   return out;
 }
+
+// ---------- knowledge graph: employee <-> client <-> project <-> merchant ----------
+
+export const GRAPH_DATASET = "reimburse_client_graph";
+
+export type GraphSync = { synced: boolean; facts: number; mode: "cognee" | "mock"; error?: string };
+
+/**
+ * Pushes the graph's facts into Cognee and cognifies them, so the agent's memory can answer
+ * "which merchants does Maya use for Acme?". The graph itself is computed in code; Cognee is the memory.
+ */
+export async function cogneeSyncGraph(facts: string[]): Promise<GraphSync> {
+  if (!cogneeConfigured()) return { synced: false, facts: facts.length, mode: "mock" };
+  try {
+    const form = new FormData();
+    form.append("data", new Blob([facts.join("\n")], { type: "text/plain" }), `client-graph-${Date.now()}.txt`);
+    form.append("datasetName", GRAPH_DATASET);
+    const res = await call("/api/v1/add", { method: "POST", headers: headers(false), body: form }, 8000);
+    if (!res.ok) throw new Error(`cognee add ${res.status}`);
+    void call("/api/v1/cognify", { method: "POST", headers: headers(true), body: JSON.stringify({ datasets: [GRAPH_DATASET] }) }, 30000).catch(
+      () => undefined
+    );
+    return { synced: true, facts: facts.length, mode: "cognee" };
+  } catch (err) {
+    return { synced: false, facts: facts.length, mode: "cognee", error: (err as Error).message };
+  }
+}
+
+const SearchAnswer = z.union([z.array(z.unknown()), z.object({}).passthrough(), z.string()]);
+
+/** Ask the memory graph a question (e.g. for the dashboard's "ask about this client" box). Read-only, never used for money. */
+export async function cogneeAsk(question: string): Promise<string | null> {
+  if (!cogneeConfigured()) return null;
+  try {
+    const res = await call("/api/v1/search", {
+      method: "POST",
+      headers: headers(true),
+      body: JSON.stringify({ searchType: "GRAPH_COMPLETION", query: question, datasets: [GRAPH_DATASET] }),
+    });
+    if (!res.ok) return null;
+    const parsed = SearchAnswer.safeParse(await res.json());
+    if (!parsed.success) return null;
+    const v = parsed.data;
+    const text = typeof v === "string" ? v : Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ") : JSON.stringify(v);
+    return text.slice(0, 500);
+  } catch {
+    return null;
+  }
+}

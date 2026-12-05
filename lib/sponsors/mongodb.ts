@@ -80,9 +80,14 @@ export type MerchantDoc = { name: string; category: string; embedding?: number[]
 export type VectorMatch = { name: string; category: string; similarity: number; source: "atlas" | "memory" };
 
 /** Atlas $vectorSearch, falling back to in-memory cosine over `known`. */
-export async function findSimilarMerchant(raw: string, known: MerchantDoc[], minSimilarity = 0.62): Promise<VectorMatch | null> {
+export async function findSimilarMerchant(
+  raw: string,
+  known: MerchantDoc[],
+  minSimilarity = 0.62,
+  opts: { useDb?: boolean } = {}
+): Promise<VectorMatch | null> {
   const q = embedMerchant(raw);
-  const db = await getDb();
+  const db = opts.useDb === false ? null : await getDb();
   if (db) {
     try {
       const rows = await db

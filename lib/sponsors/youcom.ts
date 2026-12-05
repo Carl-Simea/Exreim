@@ -30,6 +30,11 @@ function hitsFrom(json: unknown): HitT[] {
   return legacy.success ? legacy.data.hits : [];
 }
 
+/** Public You.com results page for a query: what the source card links to when a hit has no URL. */
+export function youSearchUrl(query: string): string {
+  return `https://you.com/search?q=${encodeURIComponent(query)}`;
+}
+
 export function youConfigured(): boolean {
   return Boolean(process.env.YOU_API_KEY);
 }
@@ -76,5 +81,6 @@ export function youMock(query: string): SearchHit[] {
   ];
   const hit = guesses.find(([re]) => re.test(q));
   if (!hit) return [];
-  return [{ title: `${query} (mock)`, description: `${hit[1]} ${hit[1]}` }];
+  const name = query.replace(/\s+(restaurants?|misc|merchandise|retail|lodging|.*stores?)$/i, "").trim();
+  return [{ title: name, description: `${hit[1]}. ${hit[1]}.`, url: youSearchUrl(query) }];
 }

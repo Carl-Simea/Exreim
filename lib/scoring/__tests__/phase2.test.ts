@@ -57,7 +57,7 @@ test("unknown merchant falls back to search, then caches", async () => {
   assert.equal(a.source, "search");
   assert.equal(a.name, "Saison");
   assert.equal(a.category, "restaurant");
-  assert.equal(b.source, "cache");
+  assert.equal(b.source, "search", "cache keeps where it came from");
   assert.equal(calls, 1);
 });
 

@@ -78,7 +78,7 @@ export type MerchantInfo = {
   raw: string;
   name: string; // cleaned, e.g. "Blue Bottle Coffee"
   category: string; // canonical, e.g. "coffee"
-  source: "table" | "vector" | "search" | "cache" | "card" | "raw";
+  source: "table" | "vector" | "search" | "cache" | "keyword" | "card" | "raw";
   similarity?: number; // vector match, 0..1
   evidence?: { title: string; url?: string; snippet: string }; // top You.com hit
   mock?: boolean; // came from a sponsor mock (no API key)
