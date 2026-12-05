@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import type { ApprovalItem, EmployeeDetail, EmployeeSummary, FeedItem } from "@/lib/dashboard";
 import { clockTime, usd } from "@/lib/format";
@@ -320,6 +321,12 @@ export function EmployeeView({
                 ))}
               </AnimatePresence>
               {!detail.pending.length && <p className="rounded-[22px] bg-zinc-900 p-4 text-center text-[15px] text-zinc-400">No questions open.</p>}
+              <Link
+                href={`/cash?emp=${detail.employee.id}`}
+                className="flex items-center justify-center gap-2 rounded-[22px] bg-sky-500/15 p-3.5 text-[15px] font-medium text-sky-300 transition hover:bg-sky-500/25"
+              >
+                Paid in cash? Add a receipt
+              </Link>
             </div>
             <h3 className="mt-7 text-center text-[13px] text-zinc-500">Messages</h3>
             <div className="mt-3 flex flex-col gap-2">

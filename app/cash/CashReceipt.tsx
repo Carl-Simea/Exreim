@@ -51,9 +51,12 @@ function verdictFor(name: string, check: Check | null): Verdict | null {
   return { tone: "paid", reason: check.category ? `${check.category}, within policy` : "within policy" };
 }
 
-export default function CashReceipt({ employees, initialEmployee }: { employees: { id: string; name: string }[]; initialEmployee: string }) {
-  const [emp, setEmp] = useState(initialEmployee);
-  const [step, setStep] = useState<"start" | "reading" | "edit" | "sent">("start");
+const initials = (name: string) => name.split(/\s+/).map((p) => p[0]).join("").slice(0, 2);
+const REMEMBER = "exreim.employee";
+
+export default function CashReceipt({ employees, initialEmployee }: { employees: { id: string; name: string }[]; initialEmployee: string | null }) {
+  const [emp, setEmp] = useState(initialEmployee ?? "");
+  const [step, setStep] = useState<"who" | "start" | "reading" | "edit" | "sent">(initialEmployee ? "start" : "who");
   const [photo, setPhoto] = useState<string | null>(null);
   const [scanId, setScanId] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -71,6 +74,29 @@ export default function CashReceipt({ employees, initialEmployee }: { employees:
   const [sent, setSent] = useState<Sent | null>(null);
   const [requestId, setRequestId] = useState(() => `web_${crypto.randomUUID()}`);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  // the person is chosen before the receipt: from the dashboard link, or remembered from last time
+  useEffect(() => {
+    if (initialEmployee) {
+      try { localStorage.setItem(REMEMBER, initialEmployee); } catch {}
+      return;
+    }
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(REMEMBER); } catch {}
+    if (saved && employees.some((e) => e.id === saved)) {
+      setEmp(saved);
+      setStep("start");
+    }
+  }, [initialEmployee, employees]);
+
+  const choose = (id: string) => {
+    setEmp(id);
+    try { localStorage.setItem(REMEMBER, id); } catch {}
+    const url = new URL(window.location.href);
+    url.searchParams.set("emp", id);
+    window.history.replaceState(null, "", url);
+    setStep("start");
+  };
   const asked = useRef(0);
 
   const items = useMemo(() => lines.map((l) => ({ name: l.name.trim(), price: money(l.price) })).filter((l) => l.name && l.price > 0), [lines]);
@@ -169,7 +195,7 @@ export default function CashReceipt({ employees, initialEmployee }: { employees:
   return (
     <MotionConfig reducedMotion="user">
       <main className="mx-auto min-h-[100dvh] max-w-5xl px-4 pb-40 pt-6 sm:px-6 sm:pt-10">
-        <Link href="/" className="text-[15px] text-sky-400 hover:text-sky-300">
+        <Link href={emp ? `/?tab=employee&emp=${emp}` : "/"} className="text-[15px] text-sky-400 hover:text-sky-300">
           ‹ Dashboard
         </Link>
         <h1 className="mt-3 text-[34px] font-bold leading-tight tracking-tight">Cash receipt</h1>
@@ -177,22 +203,17 @@ export default function CashReceipt({ employees, initialEmployee }: { employees:
           Paid in cash? Add the receipt. Every line is checked against the company policy, then a manager signs off.
         </p>
 
-        <section className="mt-7">
-          <h2 className="px-1 text-[13px] text-zinc-500">Who paid</h2>
-          <div className="mt-2 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
-            {employees.map((e) => (
-              <button
-                key={e.id}
-                onClick={() => setEmp(e.id)}
-                disabled={step === "sent" || step === "reading"}
-                aria-pressed={emp === e.id}
-                className={`shrink-0 rounded-full px-4 py-2 text-[15px] transition disabled:opacity-60 ${emp === e.id ? "bg-zinc-100 text-zinc-950" : "bg-zinc-900 text-zinc-300 hover:bg-zinc-800"}`}
-              >
-                {e.name}
+        {step !== "who" && who && (
+          <div className="mt-6 flex items-center gap-3 rounded-full bg-zinc-900 py-1.5 pl-1.5 pr-4 sm:w-fit">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-zinc-600 text-[12px] font-semibold text-white">{initials(who)}</span>
+            <span className="flex-1 text-[15px] text-zinc-200">{who}</span>
+            {(step === "start" || step === "edit") && (
+              <button onClick={() => setStep("who")} className="ml-2 text-[14px] text-sky-400 hover:text-sky-300">
+                Not you?
               </button>
-            ))}
+            )}
           </div>
-        </section>
+        )}
 
         <input
           ref={fileInput}
@@ -208,6 +229,27 @@ export default function CashReceipt({ employees, initialEmployee }: { employees:
         />
 
         <AnimatePresence mode="wait" initial={false}>
+          {step === "who" && (
+            <motion.section key="who" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-8 max-w-md">
+              <h2 className="text-[22px] font-semibold tracking-tight">Who are you?</h2>
+              <p className="mt-1 text-[15px] text-zinc-400">The receipt goes on your account.</p>
+              <ul className="mt-5 overflow-hidden rounded-[22px] bg-zinc-900">
+                {employees.map((e) => (
+                  <li key={e.id} className="border-t border-white/[0.06] first:border-t-0">
+                    <button onClick={() => choose(e.id)} className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition hover:bg-white/[0.04]">
+                      <span className="grid h-10 w-10 place-items-center rounded-full bg-zinc-600 text-[14px] font-semibold text-white">{initials(e.name)}</span>
+                      <span className="flex-1 text-[17px] text-zinc-100">{e.name}</span>
+                      <svg aria-hidden viewBox="0 0 8 14" className="h-3 w-2 text-zinc-600" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+                        <path d="M1 1l6 6-6 6" />
+                      </svg>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 px-1 text-[13px] text-zinc-500">Demo: no password. In production you are already signed in.</p>
+            </motion.section>
+          )}
+
           {step === "start" && (
             <motion.section key="start" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-6">
               <button
