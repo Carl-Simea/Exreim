@@ -137,8 +137,13 @@ export async function paidStats(): Promise<{ paidCount: number; paidTotal: numbe
   if (statsCache && Date.now() - statsCache.at < 1500) return statsCache.v;
   try {
     const { deps } = await import("@/lib/payout/deps");
-    const rows = await (await deps.db()).collection("payouts").find({ status: "paid" }, { projection: { amount: 1 } }).toArray();
-    const v = { paidCount: rows.length, paidTotal: Math.round(rows.reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100 };
+    // count = same number the dashboard shows (every paid reimbursement, history included);
+    // total = what was paid back live today (real payout rows)
+    const [count, rows] = await Promise.all([
+      (await deps.collections()).decisions.countDocuments({ paidAt: { $exists: true } }),
+      (await deps.db()).collection("payouts").find({ status: "paid" }, { projection: { amount: 1 } }).toArray(),
+    ]);
+    const v = { paidCount: count, paidTotal: Math.round(rows.reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100 };
     statsCache = { at: Date.now(), v };
     return v;
   } catch {

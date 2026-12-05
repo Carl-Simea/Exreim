@@ -92,7 +92,7 @@ export default function Stage({ qrs, initial, initialStats, now, dinnerSize, war
               {stats.paidCount}
             </motion.span>
             <span className="text-[clamp(13px,1vw,20px)] text-zinc-300">
-              paid back · <span className="tabular-nums text-zinc-100">{usd(stats.paidTotal)}</span>
+              paid back · <span className="tabular-nums text-zinc-100">{usd(stats.paidTotal)}</span> today
             </span>
           </div>
           <p className="mt-[1.4vw] text-[clamp(12px,0.85vw,17px)] uppercase tracking-[0.18em] text-zinc-500">Scan a store</p>
