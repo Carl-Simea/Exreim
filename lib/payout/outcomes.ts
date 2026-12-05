@@ -7,6 +7,7 @@ import { exportToMonk, type MonkRecord } from "@/lib/sponsors/monk";
 import { event, ledger, type LedgerRow } from "./ledger";
 import { rebillPayout } from "./rebill";
 import { mark } from "./timing";
+import { recordChargeEvent } from "@/lib/sponsors/mongodb-live";
 import type { PayoutResult } from "./index";
 
 type Emp = Pick<Employee, "id" | "name" | "phone"> & { managerPhone?: string };
@@ -66,6 +67,7 @@ export async function markPaid(row: LedgerRow, tx: Tx, employee: Emp) {
   );
   await sendSms(employee.phone, paidText(row, tx));
   await mark(tx.id, "paid_text_sent");
+  void recordChargeEvent({ kind: "paid", employeeId: employee.id, category: tx.category }, row.amount);
 
   // finance-ops sync after the employee has their money; failure is recorded, never thrown
   const monk = await exportToMonk(monkRecordFor(row, tx, employee));
