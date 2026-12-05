@@ -53,3 +53,19 @@ test("personal charges are never tagged billable", () => {
   assert.equal(r.tier, "personal");
   assert.equal(r.billable, undefined);
 });
+
+test("rebill tag matches agent C's contract; suggestions never bill", async () => {
+  const { toRebillTag } = await import("../billing");
+  const r = scoreTransaction(tx({}), ctx);
+  const tag = toRebillTag(r.billable);
+  assert.deepEqual(tag, {
+    clientId: "client_acme",
+    clientName: "Acme",
+    projectId: "project_acme-project",
+    projectName: "Acme project",
+    source: "cognee",
+    confidence: 0.95,
+    evidence: 'during "Acme client dinner"',
+  });
+  assert.equal(toRebillTag({ client: "Acme", project: "Acme project", via: "history", evidence: "x", confidence: 0.5, autoBill: false }), null);
+});

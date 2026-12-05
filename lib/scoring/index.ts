@@ -21,6 +21,7 @@ export { DEFAULT_CONFIG, SPEC_CONFIG } from "./config";
 export { resolveMerchant, resolveMerchantSync, cleanDescriptor } from "./merchant";
 export { inferTrips } from "./trips";
 export { extractClient, tagBillable, type BillableTag } from "./clients";
+export { toRebillTag, writeBillableTag, type RebillTag } from "./billing";
 export { recordFeedback, getMemory, feedbackStats } from "./memory";
 
 // kept for phase 1 callers
