@@ -22,6 +22,9 @@ export type PolicySnapshot = {
   receipt: boolean; // decided with receipt line items
 };
 
+/** One line of a row's audit trail: what happened, when, and why. Shown on the dashboard. */
+export type LedgerEvent = { at: string; status: LedgerStatus; note: string; by?: string };
+
 export type LedgerRow = {
   id: string;
   /** one row per key, enforced by a unique index. default: `tx:<transactionId>` */
@@ -42,6 +45,10 @@ export type LedgerRow = {
   createdAt: string;
   updatedAt: string;
   paidAt?: string;
+  /** append-only: every status change with its reason */
+  history: LedgerEvent[];
+  /** finance-ops export (Monk) */
+  monk?: { status: "exported" | "mocked" | "failed"; recordId?: string; error?: string; at: string };
 };
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -88,3 +95,10 @@ export async function paidInWindow(employeeId: string, opts: { category?: string
     .toArray();
   return Math.round(rows.reduce((s, r) => s + r.amount, 0) * 100) / 100;
 }
+
+export const event = (status: LedgerStatus, note: string, by?: string): LedgerEvent => ({
+  at: deps.now().toISOString(),
+  status,
+  note,
+  ...(by ? { by } : {}),
+});

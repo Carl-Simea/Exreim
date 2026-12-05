@@ -1,5 +1,7 @@
+import { usd } from "@/lib/notify/messages";
 import { deps } from "./deps";
 import {
+  event,
   isDuplicateKey,
   ledger,
   newPayoutId,
@@ -76,9 +78,13 @@ export async function payout(
     status: amount >= AUTO_PAY_LIMIT ? "needs_approval" : "pending",
     createdAt: now,
     updatedAt: now,
+    history: [],
   };
   if (row.status === "needs_approval") {
-    row.reason = `${opts.reason ?? "reimbursement"} (over the $${AUTO_PAY_LIMIT} auto-pay limit)`;
+    row.reason = `${opts.reason ?? "reimbursement"} (over the ${usd(AUTO_PAY_LIMIT)} auto-pay limit)`;
+    row.history.push(event("needs_approval", `${usd(amount)} is at or over the ${usd(AUTO_PAY_LIMIT)} auto-pay limit`));
+  } else {
+    row.history.push(event("pending", `${usd(amount)} is under the ${usd(AUTO_PAY_LIMIT)} auto-pay limit; reserved against the daily cap`));
   }
 
   try {
@@ -95,9 +101,13 @@ export async function payout(
   // The row above is already counted, so two racing payouts can't both slip under the cap.
   const total = await paidInWindow(employeeId);
   if (total > DAILY_CAP) {
-    const reason = `${opts.reason ?? "reimbursement"} (would make $${total.toFixed(2)} in 24h, over the $${DAILY_CAP} daily cap)`;
-    await col.updateOne({ id: row.id, status: "pending" }, { $set: { status: "needs_approval", reason, updatedAt: now } });
-    return toResult({ ...row, status: "needs_approval", reason }, false);
+    const reason = `${opts.reason ?? "reimbursement"} (would make ${usd(total)} in 24h, over the ${usd(DAILY_CAP)} daily cap)`;
+    const ev = event("needs_approval", `${usd(total)} in the last 24h would exceed the ${usd(DAILY_CAP)} daily cap`);
+    await col.updateOne(
+      { id: row.id, status: "pending" },
+      { $set: { status: "needs_approval", reason, updatedAt: now }, $push: { history: ev } },
+    );
+    return toResult({ ...row, status: "needs_approval", reason, history: [...row.history, ev] }, false);
   }
 
   return execute(row.id);
@@ -111,7 +121,7 @@ export async function execute(payoutId: string): Promise<PayoutResult> {
   const col = await ledger();
   const claimed = await col.findOneAndUpdate(
     { id: payoutId, status: { $in: ["pending", "approved"] } },
-    { $set: { status: "paying", updatedAt: deps.now().toISOString() } },
+    { $set: { status: "paying", updatedAt: deps.now().toISOString() }, $push: { history: event("paying", "sending money") } },
     { returnDocument: "after" },
   );
   if (!claimed) {
@@ -136,7 +146,7 @@ export async function execute(payoutId: string): Promise<PayoutResult> {
         transactionId: claimed.transactionId,
       });
     } else {
-      console.log(`[payout:mock] ${claimed.employeeId} <- $${claimed.amount.toFixed(2)} (${claimed.id})`);
+      console.log(`[payout:mock] ${claimed.employeeId} <- ${usd(claimed.amount)} (${claimed.id})`);
       res = { externalId: `mock_${claimed.id}` };
     }
     const paidAt = deps.now().toISOString();
@@ -148,13 +158,17 @@ export async function execute(payoutId: string): Promise<PayoutResult> {
       updatedAt: paidAt,
       ...(rail === "usdc" ? { txHash: res.externalId } : { stripeId: res.externalId }),
     };
-    await col.updateOne({ id: claimed.id, status: "paying" }, { $set: set, $unset: { error: "" } });
-    return toResult({ ...claimed, ...set }, false);
+    const ev = event("paid", `${usd(claimed.amount)} sent via ${rail}${res.externalId ? ` (${res.externalId})` : ""}`);
+    await col.updateOne({ id: claimed.id, status: "paying" }, { $set: set, $unset: { error: "" }, $push: { history: ev } });
+    return toResult({ ...claimed, ...set, history: [...claimed.history, ev] }, false);
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     await col.updateOne(
       { id: claimed.id, status: "paying" },
-      { $set: { status: "failed", rail, error, updatedAt: deps.now().toISOString() } },
+      {
+        $set: { status: "failed", rail, error, updatedAt: deps.now().toISOString() },
+        $push: { history: event("failed", `${rail} error: ${error}`) },
+      },
     );
     console.error(`[payout] ${claimed.id} failed`, err);
     return toResult({ ...claimed, status: "failed", rail, error }, false);

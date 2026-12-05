@@ -1,12 +1,15 @@
 // Shared test setup: fake db, captured texts, fake Stripe, fixed clock, fake receipt parser.
-/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { Db } from "mongodb";
+import type Stripe from "stripe";
+import type { Collections } from "@/lib/db";
 import { DEFAULT_RULES } from "@/lib/policy/defaults";
 import type { Receipt } from "@/lib/policy/receipt";
 import { setSmsTransport } from "@/lib/notify/sms";
 import { resetDeps, setDeps } from "../deps";
-import { resetLedgerCache } from "../ledger";
+import { resetLedgerCache, type LedgerRow } from "../ledger";
 import { setStripeClient } from "../stripe";
 import { setCdpClient } from "../usdc";
+import { setMonkFetch } from "@/lib/sponsors/monk";
 import { FakeDb } from "./fake-db";
 
 export const MAYA = {
@@ -29,12 +32,12 @@ export type Harness = ReturnType<typeof setup>;
 export function setup(opts: { stripeFails?: number } = {}) {
   const db = new FakeDb();
   const sms: { to: string; body: string }[] = [];
-  const stripeCalls: { params: any; idempotencyKey?: string }[] = [];
+  const stripeCalls: { params: Stripe.PaymentIntentCreateParams; idempotencyKey?: string }[] = [];
   let clock = NOW.getTime();
   let failuresLeft = opts.stripeFails ?? 0;
   let receipt: Partial<Receipt> | Error = {};
 
-  for (const k of ["TWILIO_TOKEN", "TWILIO_SID", "TWILIO_NUMBER", "STRIPE_SECRET_KEY", "STRIPE_PAYOUT_DESTINATION", "PAYOUT_RAIL", "USDC_RECIPIENT", "PUBLIC_BASE_URL", "APPROVE_API_TOKEN"]) {
+  for (const k of ["TWILIO_TOKEN", "TWILIO_SID", "TWILIO_NUMBER", "STRIPE_SECRET_KEY", "STRIPE_PAYOUT_DESTINATION", "PAYOUT_RAIL", "USDC_RECIPIENT", "PUBLIC_BASE_URL", "NEXT_PUBLIC_APP_URL", "APPROVE_API_TOKEN", "MONK_EXPORT_URL", "MONK_API_KEY"]) {
     delete process.env[k];
   }
   process.env.MANAGER_PHONE = MANAGER_PHONE;
@@ -42,8 +45,8 @@ export function setup(opts: { stripeFails?: number } = {}) {
   resetDeps();
   resetLedgerCache();
   setDeps({
-    db: async () => db as any,
-    collections: async () => db.collections() as any,
+    db: async () => db as unknown as Db,
+    collections: async () => db.collections() as unknown as Collections,
     now: () => new Date(clock),
     getActiveRules: async () => DEFAULT_RULES,
     fetchMedia: async () => ({ data: Buffer.from("fake-jpeg"), mimeType: "image/jpeg" }),
@@ -61,7 +64,7 @@ export function setup(opts: { stripeFails?: number } = {}) {
   });
   setStripeClient({
     paymentIntents: {
-      create: async (params: any, o?: any) => {
+      create: async (params: Stripe.PaymentIntentCreateParams, o?: Stripe.RequestOptions) => {
         stripeCalls.push({ params, idempotencyKey: o?.idempotencyKey });
         if (failuresLeft > 0) {
           failuresLeft--;
@@ -72,8 +75,9 @@ export function setup(opts: { stripeFails?: number } = {}) {
       },
     },
     transfers: { create: async () => { throw new Error("not used"); } },
-  } as any);
+  } as unknown as Parameters<typeof setStripeClient>[0]);
   setCdpClient(null);
+  setMonkFetch(null);
 
   return {
     db,
@@ -104,8 +108,8 @@ export function setup(opts: { stripeFails?: number } = {}) {
       });
       return tx;
     },
-    payouts() { return db.collection("payouts").rows; },
-    tx(id: string): Record<string, any> {
+    payouts() { return db.collection("payouts").rows as unknown as LedgerRow[]; },
+    tx(id: string): Record<string, unknown> {
       const t = db.collection("transactions").rows.find((r) => r.id === id);
       if (!t) throw new Error(`no transaction ${id}`);
       return t;

@@ -32,7 +32,13 @@ export async function sendSms(to: string, body: string): Promise<SentSms> {
       console.log(`[sms:mock] -> ${to}: ${body}`);
       return { to, body, sid: `mock_${Date.now()}`, mocked: true };
     }
-    return { to, body, ...(await twilioTransport(to, body)), mocked: false };
+    try {
+      return { to, body, ...(await twilioTransport(to, body)), mocked: false };
+    } catch (first) {
+      console.warn(`[sms] send to ${to} failed, retrying once`, first);
+      await new Promise((r) => setTimeout(r, 400));
+      return { to, body, ...(await twilioTransport(to, body)), mocked: false };
+    }
   } catch (err) {
     // a failed text must never undo or block a payout that already happened
     console.error(`[sms] send to ${to} failed`, err);

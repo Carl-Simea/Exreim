@@ -20,7 +20,8 @@ function getStripe(): StripeLike {
   if (!key) throw new Error("STRIPE_SECRET_KEY missing");
   // Never move real money from this app.
   if (!/^(sk|rk)_test_/.test(key)) throw new Error("STRIPE_SECRET_KEY must be a test-mode key (sk_test_...)");
-  client ??= new Stripe(key);
+  // retries are safe: every create carries an idempotency key
+  client ??= new Stripe(key, { maxNetworkRetries: 2, timeout: 15_000 });
   return client;
 }
 

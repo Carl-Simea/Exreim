@@ -37,6 +37,7 @@ export async function GET(req: Request) {
         reason: r.reason,
         error: r.error,
         policy: r.policy,
+        history: r.history ?? [],
         createdAt: r.createdAt,
         employee: { id: r.employeeId, name: empById.get(r.employeeId)?.name ?? r.employeeId },
         transaction: tx ? { id: tx.id, merchant: tx.merchant, category: tx.category, amount: tx.amount } : null,

@@ -83,7 +83,7 @@ test("stripe failure marks the row failed; manager retry pays once with the same
   const r = await payout(MAYA.id, 30, { transactionId: "tx_f" });
   assert.equal(r.status, "failed");
   assert.equal(h.payouts()[0].status, "failed");
-  assert.match(h.payouts()[0].error, /stripe is down/);
+  assert.match(h.payouts()[0].error ?? "", /stripe is down/);
 
   const d = await decide(r.id, true, "test");
   assert.ok(d.ok && d.decision === "approved" && d.payout.status === "paid");

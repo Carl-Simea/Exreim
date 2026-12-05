@@ -76,11 +76,12 @@ test("mixed purchase: asks for receipt, then pays partial with beers excluded", 
     h.lastTextTo(MAYA.phone),
     "Paid back $42.00 of $54.00, 2 beers excluded. https://pay.stripe.com/receipts/pi_1",
   );
-  const row = h.payouts()[0];
-  assert.equal(row.policy.receipt, true);
-  assert.equal(row.policy.requestedAmount, 54);
-  assert.equal(row.policy.approvedAmount, 42);
-  assert.equal(row.policy.category, "meals");
+  const policy = h.payouts()[0].policy;
+  assert.ok(policy);
+  assert.equal(policy.receipt, true);
+  assert.equal(policy.requestedAmount, 54);
+  assert.equal(policy.approvedAmount, 42);
+  assert.equal(policy.category, "meals");
 
   // a second photo doesn't pay again
   await photo();

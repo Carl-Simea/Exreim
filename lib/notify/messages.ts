@@ -2,7 +2,10 @@
 
 export type ExcludedLine = { item: string; reason: string };
 
-export const usd = (n: number) => `$${n.toFixed(2)}`;
+const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** $1,234.56, always */
+export const usd = (n: number) => USD.format(n);
 
 export function firstName(name: string | undefined): string {
   return (name ?? "").trim().split(/\s+/)[0] || "An employee";

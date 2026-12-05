@@ -3,7 +3,7 @@
 import { sendSms } from "@/lib/notify/sms";
 import { texts } from "@/lib/notify/messages";
 import { deps } from "./deps";
-import { ledger, type LedgerRow } from "./ledger";
+import { event, ledger, type LedgerRow } from "./ledger";
 import { execute, type PayoutResult } from "./index";
 import { markPaid } from "./outcomes";
 
@@ -36,7 +36,10 @@ export async function decide(payoutId: string, approve: boolean, by: string): Pr
   const now = deps.now().toISOString();
   const row = await col.findOneAndUpdate(
     { id: payoutId, status: { $in: ["needs_approval", "failed"] } },
-    { $set: { status: approve ? "approved" : "rejected", decidedBy: by, updatedAt: now } },
+    {
+      $set: { status: approve ? "approved" : "rejected", decidedBy: by, updatedAt: now },
+      $push: { history: event(approve ? "approved" : "rejected", approve ? "manager approved" : "manager declined", by) },
+    },
     { returnDocument: "after" },
   );
   if (!row) {

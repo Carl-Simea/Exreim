@@ -1,7 +1,7 @@
 import { sendSms } from "@/lib/notify/sms";
 import { texts } from "@/lib/notify/messages";
 import { rateLimit, SMS_LIMIT } from "@/lib/notify/ratelimit";
-import { twilioSignatureOk } from "@/lib/notify/twilio-signature";
+import { TwilioInbound, twilioSignatureOk } from "@/lib/notify/twilio-signature";
 import { deps } from "@/lib/payout/deps";
 import { decide, pendingForManager } from "@/lib/payout/approvals";
 import { handleReceiptImage, startReimbursement, waitingReceiptFor } from "@/lib/payout/reimburse";
@@ -25,16 +25,20 @@ export async function POST(req: Request) {
 
   if (!twilioSignatureOk(req, params)) return new Response("bad signature", { status: 403 });
 
-  const phone = params.From?.trim();
-  if (!phone) return twiml();
+  const parsed = TwilioInbound.safeParse(params);
+  if (!parsed.success) {
+    console.warn("[sms] ignoring malformed webhook", parsed.error.issues);
+    return twiml();
+  }
+  const { From: phone, Body, NumMedia, MediaUrl0 } = parsed.data;
 
   // over the limit: drop silently (replying would just feed a loop)
   if (!(await rateLimit(`sms:${phone}`, SMS_LIMIT.limit, SMS_LIMIT.windowMs)).ok) return twiml();
 
-  const text = (params.Body ?? "").trim();
+  const text = Body.trim();
   const isYes = YES.test(text);
   const isNo = !isYes && NO.test(text);
-  const mediaUrl = Number(params.NumMedia ?? 0) > 0 ? params.MediaUrl0 : undefined;
+  const mediaUrl = NumMedia > 0 ? MediaUrl0 : undefined;
 
   // 1. manager answering an approval request
   if ((isYes || isNo) && !mediaUrl) {

@@ -11,7 +11,7 @@ import type { Employee, Transaction } from "@/lib/types";
 import { sendSms } from "@/lib/notify/sms";
 import { texts } from "@/lib/notify/messages";
 import { deps } from "./deps";
-import { isDuplicateKey, ledger, newPayoutId, paidInWindow, type PolicySnapshot } from "./ledger";
+import { event, isDuplicateKey, ledger, newPayoutId, paidInWindow, type PolicySnapshot } from "./ledger";
 import { payout, type PayoutResult } from "./index";
 import { handlePayoutResult } from "./outcomes";
 
@@ -173,6 +173,7 @@ export async function settle(tx: Transaction, employee: Emp, items: LineItem[], 
         status: "rejected",
         createdAt: now,
         updatedAt: now,
+        history: [event("rejected", `policy approved $0: ${result.message}`)],
       });
     } catch (e) {
       if (isDuplicateKey(e)) return { outcome: "duplicate" };
@@ -183,7 +184,8 @@ export async function settle(tx: Transaction, employee: Emp, items: LineItem[], 
     return { outcome: "rejected", policy };
   }
 
-  const res = await payout(employee.id, result.approvedAmount, { transactionId: tx.id, reason, policy });
+  // the amount comes from checkPolicy (plain code); no model output ever sets it
+  const res = await payout(employee.id, result.approvedAmount, { transactionId: tx.id, reason: `${reason}: ${result.message}`, policy });
   if (res.duplicate) return { outcome: "duplicate" };
   await handlePayoutResult(res, tx, employee);
   return { outcome: res.status, payout: res, policy };
