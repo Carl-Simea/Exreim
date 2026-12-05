@@ -104,6 +104,11 @@ export default function Stage({ qr, initial, now, dinnerSize, warning }: { qr: {
                     {EMOJI[e.scenario]} {e.merchant} · {usd(e.amount)}
                   </p>
                   <p className={`mt-0.5 truncate text-[clamp(13px,0.95vw,18px)] font-medium ${outcomeColor(e)}`}>{e.outcome.title}</p>
+                  {e.messages?.[0] && (
+                    <p className="mt-1 flex items-center gap-1.5 truncate text-[clamp(11px,0.75vw,14px)] text-zinc-500">
+                      <ChannelBadge channel={e.messages[0].channel} /> {e.messages.length} message{e.messages.length === 1 ? "" : "s"}
+                    </p>
+                  )}
                 </motion.div>
               ))}
             </AnimatePresence>
@@ -113,6 +118,34 @@ export default function Stage({ qr, initial, now, dinnerSize, warning }: { qr: {
       <button onClick={reset} className="absolute bottom-3 right-3 rounded-md px-2 py-1 text-[11px] text-zinc-700 transition hover:bg-white/5 hover:text-zinc-400">
         reset
       </button>
+    </div>
+  );
+}
+
+const CHANNEL = {
+  whatsapp: { label: "WhatsApp", cls: "bg-[#25D366]/15 text-[#5ee597] ring-[#25D366]/40" },
+  sms: { label: "SMS", cls: "bg-sky-400/10 text-sky-300 ring-sky-300/30" },
+} as const;
+
+function ChannelBadge({ channel }: { channel: "sms" | "whatsapp" }) {
+  const c = CHANNEL[channel] ?? CHANNEL.sms;
+  return <span data-testid="channel-badge" data-channel={channel} className={`shrink-0 rounded-full px-2 py-0.5 text-[clamp(10px,0.7vw,13px)] font-semibold uppercase tracking-wide ring-1 ring-inset ${c.cls}`}>{c.label}</span>;
+}
+
+/** Every text this charge sent the buyer, and the channel it went through. */
+function Messages({ ev }: { ev: DemoEvent }) {
+  const list = ev.messages ?? [];
+  if (!list.length) return null;
+  return (
+    <div data-testid="stage-messages" className="mt-[1.2vw] space-y-1.5">
+      <p className="text-[clamp(11px,0.8vw,16px)] uppercase tracking-[0.18em] text-zinc-500">Messages to the buyer</p>
+      {list.slice(-3).map((m, i) => (
+        <motion.div key={`${m.at}-${i}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex items-start gap-2">
+          <ChannelBadge channel={m.channel} />
+          <p className="min-w-0 truncate text-[clamp(13px,1vw,20px)] text-zinc-300">{m.body}</p>
+          {(m.mocked || m.failed) && <span className="shrink-0 text-[clamp(10px,0.7vw,13px)] text-zinc-600">{m.failed ? "not delivered" : "simulated"}</span>}
+        </motion.div>
+      ))}
     </div>
   );
 }
@@ -234,6 +267,7 @@ function Live({ ev, offset, dinnerSize }: { ev: DemoEvent; offset: React.RefObje
                   {ev.source === "local" && <span className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[12px] text-zinc-500 ring-1 ring-inset ring-white/10">scored locally (pipeline offline)</span>}
                   {ev.note && <span className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[12px] text-zinc-500 ring-1 ring-inset ring-white/10">{ev.note}</span>}
                 </div>
+                <Messages ev={ev} />
               </motion.div>
             </>
           ) : (

@@ -7,8 +7,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST() {
-  await resetEvents();
-  // DEMO_MODE: also wipe today's charges/payouts/texts and reseed, so the dashboard starts clean
+  // DEMO_MODE: wipe today's charges/payouts/texts and reseed first, so the dashboard is whole again
+  // by the time the stage shows "waiting"
   if (isDemo()) await resetDemoData();
+  await resetEvents();
   return NextResponse.json({ ok: true });
 }

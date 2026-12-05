@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { handleInboundSms } from "@/lib/notify/inbound";
+import { handleInboundMessage } from "@/lib/notify/inbound";
 import { isSimSms, saveSimMessage, simAppNumber } from "@/lib/notify/sim";
 
 export const runtime = "nodejs";
@@ -20,6 +20,6 @@ export async function POST(req: Request) {
   const { from, body } = parsed.data;
 
   await saveSimMessage({ to: simAppNumber(), from, body, direction: "in" });
-  const result = await handleInboundSms({ phone: from, body });
+  const result = await handleInboundMessage({ phone: from, body, channel: "sms" });
   return NextResponse.json({ ok: true, result });
 }

@@ -35,7 +35,13 @@ export type DemoEvent = {
   note: string | null;
   /** /api/charge transaction id, to follow the charge after the Y reply */
   txId?: string | null;
+  /** buyer's phone, server-side only (stripped before the stage gets it) */
+  phone?: string;
+  /** texts sent to the buyer for this charge, and which channel each went through */
+  messages?: StageMessage[];
 };
+
+export type StageMessage = { body: string; channel: "sms" | "whatsapp"; mocked: boolean; failed: boolean; at: number };
 
 type Doc = DemoEvent & { _id: string };
 
@@ -77,7 +83,36 @@ export async function latestEvents(n = 6): Promise<DemoEvent[]> {
     console.error("[demo] read failed", err);
   }
   const out = list.sort((a, b) => b.startedAt - a.startedAt).slice(0, n);
-  return Promise.all(out.map(refresh));
+  const fresh = await Promise.all(out.map(refresh));
+  return Promise.all(fresh.map(withMessages));
+}
+
+/** Texts this charge triggered: everything sent to the buyer's phone from the purchase until the next one. */
+async function withMessages(e: DemoEvent, i: number, all: DemoEvent[]): Promise<DemoEvent> {
+  if (!e.phone || Date.now() - e.startedAt > 30 * 60_000) return e;
+  try {
+    const { deps } = await import("@/lib/payout/deps");
+    const next = all.slice(0, i).reverse().find((x) => x.phone === e.phone);
+    const until = next ? new Date(next.startedAt).toISOString() : "9999";
+    const rows = await (await deps.db())
+      .collection("messages")
+      .find({ to: e.phone, createdAt: { $gte: new Date(e.startedAt - 1000).toISOString(), $lt: until } })
+      .sort({ createdAt: 1 })
+      .limit(6)
+      .toArray();
+    return {
+      ...e,
+      messages: rows.map((m) => ({
+        body: String(m.body ?? ""),
+        channel: m.channel === "whatsapp" ? "whatsapp" : "sms",
+        mocked: Boolean(m.mocked),
+        failed: m.sid === "failed",
+        at: Date.parse(String(m.createdAt)) || 0,
+      })),
+    };
+  } catch {
+    return e;
+  }
 }
 
 /** A "texted" charge is finished by the employee's Y (or N): pick up the payout the pipeline wrote. */
