@@ -3,7 +3,7 @@
 // Endpoint is configurable (YOU_API_URL) because docs couldn't be verified from the build box.
 import { z } from "zod";
 
-export const YOU_BADGE = { sponsor: "You.com", label: "Merchant lookup by You.com" } as const;
+export const YOU_BADGE = { sponsor: "You.com", label: "Powered by You.com" } as const;
 
 const URL = process.env.YOU_API_URL || "https://ydc-index.io/v1/search";
 
@@ -28,6 +28,11 @@ function hitsFrom(json: unknown): HitT[] {
   if (v1.success) return v1.data.results.web;
   const legacy = Legacy.safeParse(json);
   return legacy.success ? legacy.data.hits : [];
+}
+
+/** Public You.com results page for a query: what the source card links to when a hit has no URL. */
+export function youSearchUrl(query: string): string {
+  return `https://you.com/search?q=${encodeURIComponent(query)}`;
 }
 
 export function youConfigured(): boolean {
@@ -76,5 +81,6 @@ export function youMock(query: string): SearchHit[] {
   ];
   const hit = guesses.find(([re]) => re.test(q));
   if (!hit) return [];
-  return [{ title: `${query} (mock)`, description: `${hit[1]} ${hit[1]}` }];
+  const name = query.replace(/\s+(restaurants?|misc|merchandise|retail|lodging|.*stores?)$/i, "").trim();
+  return [{ title: name, description: `${hit[1]}.`, url: youSearchUrl(query) }];
 }

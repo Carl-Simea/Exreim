@@ -4,7 +4,7 @@
 
 import { normalizeMerchant } from "./geo";
 import { findSimilarMerchant, getDb, type MerchantDoc } from "../sponsors/mongodb";
-import { youConfigured, youSearch, type SearchHit } from "../sponsors/youcom";
+import { youConfigured, youSearch, youSearchUrl, type SearchHit } from "../sponsors/youcom";
 import type { MerchantInfo } from "./types";
 
 // How work-like each canonical category is (0..1). This is the merchant-type signal.
@@ -258,10 +258,11 @@ export const KNOWN_MERCHANTS: MerchantDoc[] = (() => {
   return out;
 })();
 
-function tableLookup(raw: string): { name: string; category: string } | null {
+// named rows = a known merchant; unnamed rows (/COFFEE/, /DUMPLING/) only tell us the category
+function tableLookup(raw: string): { name: string; category: string; known: boolean } | null {
   const up = raw.toUpperCase();
   for (const [re, name, category] of TABLE) {
-    if (re.test(up)) return { name: name || cleanDescriptor(raw), category };
+    if (re.test(up)) return { name: name || cleanDescriptor(raw), category, known: Boolean(name) };
   }
   return null;
 }
@@ -269,7 +270,7 @@ function tableLookup(raw: string): { name: string; category: string } | null {
 /** Sync: table, then card category, then cleaned raw. Used by scoreTransaction. */
 export function resolveMerchantSync(raw: string, card?: string): MerchantInfo {
   const hit = tableLookup(raw);
-  if (hit) return { raw, ...hit, source: "table" };
+  if (hit) return { raw, name: hit.name, category: hit.category, source: hit.known ? "table" : "keyword" };
   const cat = cardCategory(card);
   return { raw, name: cleanDescriptor(raw), category: cat ?? "unknown", source: cat ? "card" : "raw" };
 }
@@ -321,7 +322,15 @@ function nameFromHits(cleaned: string, hits: SearchHit[]): string {
   return cleaned;
 }
 
-type CacheDoc = { key: string; name: string; category: string; source: MerchantInfo["source"]; updatedAt: string };
+type CacheDoc = {
+  key: string;
+  name: string;
+  category: string;
+  source: MerchantInfo["source"];
+  evidence?: MerchantInfo["evidence"];
+  similarity?: number;
+  updatedAt: string;
+};
 
 /**
  * Full resolver, never throws:
@@ -334,19 +343,19 @@ export async function resolveMerchant(
   opts: { search?: SearchFn; useDb?: boolean } = {}
 ): Promise<MerchantInfo> {
   const hit = tableLookup(raw);
-  if (hit) return { raw, ...hit, source: "table" };
+  if (hit?.known) return { raw, name: hit.name, category: hit.category, source: "table" };
 
   const cleaned = cleanDescriptor(raw);
   const key = normalizeMerchant(cleaned);
   const cached = memCache.get(key);
-  if (cached) return { ...cached, raw, source: "cache" };
+  if (cached) return { ...cached, raw };
 
   const db = opts.useDb === false ? null : await getDb();
   if (db) {
     try {
       const doc = await db.collection<CacheDoc>("merchant_cache").findOne({ key });
       if (doc) {
-        const info: MerchantInfo = { raw, name: doc.name, category: doc.category, source: "cache" };
+        const info: MerchantInfo = { raw, name: doc.name, category: doc.category, source: "cache", evidence: doc.evidence, similarity: doc.similarity };
         memCache.set(key, info);
         return info;
       }
@@ -355,32 +364,46 @@ export async function resolveMerchant(
     }
   }
 
-  const fallbackCat = cardCategory(card);
-  let info: MerchantInfo = { raw, name: cleaned, category: fallbackCat ?? "unknown", source: fallbackCat ? "card" : "raw" };
+  // keyword category beats the card network's (TST* ... COFFEE is a cafe even if the card says "Restaurants")
+  const fallbackCat = hit?.category ?? cardCategory(card);
+  let info: MerchantInfo = {
+    raw,
+    name: cleaned,
+    category: fallbackCat ?? "unknown",
+    source: hit ? "keyword" : fallbackCat ? "card" : "raw",
+  };
 
-  const similar = opts.useDb === false ? null : await findSimilarMerchant(raw, KNOWN_MERCHANTS).catch(() => null);
+  const similar = await findSimilarMerchant(raw, KNOWN_MERCHANTS, undefined, { useDb: opts.useDb !== false }).catch(() => null);
   if (similar) {
-    info = { raw, name: similar.name, category: similar.category, source: "vector" };
+    info = { raw, name: similar.name, category: similar.category, source: "vector", similarity: similar.similarity, mock: similar.source !== "atlas" };
   } else {
-    const search = opts.search ?? (youConfigured() ? (q: string) => youSearch(q) : undefined);
-    if (search) {
-      try {
-        const hits = await search(`${cleaned} ${card ?? ""}`.trim());
-        if (hits.length) {
-          const cat = categorizeText(hits.map((h) => `${h.title} ${h.description}`).join(" "));
-          info = { raw, name: nameFromHits(cleaned, hits), category: cat ?? fallbackCat ?? "unknown", source: "search" };
-        }
-      } catch (err) {
-        console.warn("[scoring] merchant search failed:", (err as Error).message);
+    // youSearch returns mock hits when YOU_API_KEY is missing; the card says so
+    const search = opts.search ?? ((q: string) => youSearch(q));
+    const query = `${cleaned} ${card ?? ""}`.trim();
+    try {
+      const hits = await search(query);
+      if (hits.length) {
+        const cat = categorizeText(hits.map((h) => `${h.title} ${h.description}`).join(" "));
+        const top = hits[0];
+        info = {
+          raw,
+          name: nameFromHits(cleaned, hits),
+          category: cat ?? fallbackCat ?? "unknown",
+          source: "search",
+          evidence: { title: top.title, url: top.url ?? youSearchUrl(query), snippet: top.description.slice(0, 180) },
+          mock: !opts.search && !youConfigured(),
+        };
       }
+    } catch (err) {
+      console.warn("[scoring] merchant search failed:", (err as Error).message);
     }
   }
 
   memCache.set(key, info);
-  if (db && (info.source === "search" || info.source === "vector")) {
+  if (db && !info.mock && (info.source === "search" || info.source === "vector")) {
     void db
       .collection<CacheDoc>("merchant_cache")
-      .updateOne({ key }, { $set: { key, name: info.name, category: info.category, source: info.source, updatedAt: new Date().toISOString() } }, { upsert: true })
+      .updateOne({ key }, { $set: { key, name: info.name, category: info.category, source: info.source, evidence: info.evidence, similarity: info.similarity, updatedAt: new Date().toISOString() } }, { upsert: true })
       .catch(() => undefined);
   }
   return info;

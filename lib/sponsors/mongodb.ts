@@ -3,7 +3,7 @@
 // with $vectorSearch. No MONGODB_URI -> same search runs in memory over the built-in merchant table.
 import type { Db, Document } from "mongodb";
 
-export const MONGODB_BADGE = { sponsor: "MongoDB", label: "Merchant match by MongoDB Atlas Vector Search" } as const;
+export const MONGODB_BADGE = { sponsor: "MongoDB", label: "Powered by MongoDB Atlas Vector Search" } as const;
 
 export const MERCHANT_COLLECTION = process.env.MERCHANT_COLLECTION || "merchants";
 export const MERCHANT_VECTOR_INDEX = process.env.MERCHANT_VECTOR_INDEX || "merchant_name_vector";
@@ -80,9 +80,14 @@ export type MerchantDoc = { name: string; category: string; embedding?: number[]
 export type VectorMatch = { name: string; category: string; similarity: number; source: "atlas" | "memory" };
 
 /** Atlas $vectorSearch, falling back to in-memory cosine over `known`. */
-export async function findSimilarMerchant(raw: string, known: MerchantDoc[], minSimilarity = 0.62): Promise<VectorMatch | null> {
+export async function findSimilarMerchant(
+  raw: string,
+  known: MerchantDoc[],
+  minSimilarity = 0.62,
+  opts: { useDb?: boolean } = {}
+): Promise<VectorMatch | null> {
   const q = embedMerchant(raw);
-  const db = await getDb();
+  const db = opts.useDb === false ? null : await getDb();
   if (db) {
     try {
       const rows = await db
