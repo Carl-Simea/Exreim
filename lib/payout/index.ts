@@ -1,12 +1,23 @@
-import Stripe from "stripe";
-import { getDb } from "@/lib/db";
+import { deps } from "./deps";
+import {
+  isDuplicateKey,
+  ledger,
+  newPayoutId,
+  paidInWindow,
+  type LedgerRow,
+  type PolicySnapshot,
+  type Rail,
+} from "./ledger";
+import { payWithStripe, stripeConfigured, type RailResult } from "./stripe";
+import { payWithUsdc, usdcRecipient } from "./usdc";
 
-// Hard limits. These live in code on purpose: no env var or DB row can raise them.
+export type { LedgerRow, PolicySnapshot } from "./ledger";
+
+// Hard limits. In code on purpose: no env var, request or DB row can raise them.
 export const AUTO_PAY_LIMIT = 100; // auto-pay only when amount < $100
-export const DAILY_CAP = 400; // max auto-paid per employee in any rolling 24h window
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAILY_CAP = 400; // max per employee in any rolling 24h window, counted from the ledger
 
-export type PayoutStatus = "paid" | "needs_approval";
+export type PayoutStatus = "paid" | "needs_approval" | "failed" | "rejected" | "in_progress";
 
 export type PayoutResult = {
   id: string;
@@ -14,143 +25,138 @@ export type PayoutResult = {
   amount: number;
   link?: string;
   reason?: string;
-  mocked: boolean;
+  rail?: Rail;
+  /** true when this call found an existing row for the same idempotency key and moved no money */
+  duplicate: boolean;
+  row: LedgerRow;
 };
 
-export type PayoutDoc = {
-  id: string;
-  employeeId: string;
-  transactionId?: string;
-  amount: number;
-  status: "pending" | PayoutStatus | "failed";
-  stripeId?: string;
-  link?: string;
-  reason?: string;
-  mocked: boolean;
-  createdAt: string;
-};
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
-async function payoutsCollection() {
-  return (await getDb()).collection<PayoutDoc>("payouts");
-}
-
-const KEY = process.env.STRIPE_SECRET_KEY;
-export const payoutIsMocked = !KEY;
-
-let stripe: Stripe | null = null;
-function getStripe(): Stripe {
-  if (!KEY) throw new Error("STRIPE_SECRET_KEY missing");
-  // Never move real money from this app.
-  if (!KEY.startsWith("sk_test_") && !KEY.startsWith("rk_test_")) {
-    throw new Error("STRIPE_SECRET_KEY must be a test-mode key (sk_test_...)");
-  }
-  if (!stripe) stripe = new Stripe(KEY);
-  return stripe;
-}
-
-const toCents = (usd: number) => Math.round(usd * 100);
-
-function newId() {
-  return `po_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
-}
-
-/**
- * Move test-mode money to the employee.
- * - STRIPE_PAYOUT_DESTINATION=acct_... set: a real Connect transfer to that account.
- * - otherwise: a confirmed PaymentIntent on a test card, so the money shows up in the
- *   test dashboard and the employee gets a Stripe-hosted receipt link.
- */
-async function sendStripe(payoutId: string, employeeId: string, amount: number, transactionId?: string) {
-  const s = getStripe();
-  const metadata = { payoutId, employeeId, transactionId: transactionId ?? "", kind: "reimbursement" };
-  const destination = process.env.STRIPE_PAYOUT_DESTINATION;
-
-  if (destination) {
-    const tr = await s.transfers.create(
-      { amount: toCents(amount), currency: "usd", destination, metadata },
-      { idempotencyKey: payoutId },
-    );
-    return { stripeId: tr.id, link: `https://dashboard.stripe.com/test/transfers/${tr.id}` };
-  }
-
-  const pi = await s.paymentIntents.create(
-    {
-      amount: toCents(amount),
-      currency: "usd",
-      payment_method: "pm_card_visa",
-      automatic_payment_methods: { enabled: true, allow_redirects: "never" },
-      confirm: true,
-      description: `Reimbursement for ${employeeId}`,
-      metadata,
-      expand: ["latest_charge"],
-    },
-    { idempotencyKey: payoutId },
-  );
-  const charge = pi.latest_charge as Stripe.Charge | null;
+function toResult(row: LedgerRow, duplicate: boolean): PayoutResult {
+  const status: PayoutStatus =
+    row.status === "pending" || row.status === "approved" || row.status === "paying" ? "in_progress" : row.status;
   return {
-    stripeId: pi.id,
-    link: charge?.receipt_url ?? `https://dashboard.stripe.com/test/payments/${pi.id}`,
+    id: row.id,
+    status,
+    amount: row.amount,
+    link: row.link,
+    reason: row.error ?? (row.status === "needs_approval" ? row.reason : undefined),
+    rail: row.rail,
+    duplicate,
+    row,
   };
 }
 
 /**
- * Pay an employee back. Pays instantly only if amount < $100 AND it keeps them under
- * $400 in the last 24h; anything else comes back as needs_approval (no money moves).
+ * Pay an employee back. Writes the ledger row first, then:
+ * - amount >= $100 -> needs_approval (no money moves)
+ * - would push them over $400 in 24h (from the ledger) -> needs_approval
+ * - otherwise pays via USDC (if opted in) or Stripe test mode (or a logged mock with no keys)
+ * Same idempotency key twice (default `tx:<transactionId>`) returns the first row, never pays again.
  */
 export async function payout(
   employeeId: string,
   amount: number,
-  opts: { transactionId?: string } = {},
+  opts: { transactionId?: string; idempotencyKey?: string; reason?: string; policy?: PolicySnapshot | null } = {},
 ): Promise<PayoutResult> {
   if (!Number.isFinite(amount) || amount <= 0) throw new Error(`invalid payout amount: ${amount}`);
-  amount = toCents(amount) / 100;
+  amount = round2(amount);
 
-  const col = await payoutsCollection();
-  const id = newId();
-  const mocked = payoutIsMocked;
-  const base = { id, employeeId, transactionId: opts.transactionId, amount, mocked };
-
-  const hold = async (reason: string): Promise<PayoutResult> => {
-    await col.updateOne(
-      { id },
-      { $set: { ...base, status: "needs_approval", reason }, $setOnInsert: { createdAt: new Date().toISOString() } },
-      { upsert: true },
-    );
-    return { id, status: "needs_approval", amount, reason, mocked };
+  const col = await ledger();
+  const now = deps.now().toISOString();
+  const row: LedgerRow = {
+    id: newPayoutId(),
+    idempotencyKey: opts.idempotencyKey ?? (opts.transactionId ? `tx:${opts.transactionId}` : newPayoutId()),
+    employeeId,
+    transactionId: opts.transactionId,
+    amount,
+    reason: opts.reason ?? "reimbursement",
+    policy: opts.policy ?? null,
+    status: amount >= AUTO_PAY_LIMIT ? "needs_approval" : "pending",
+    createdAt: now,
+    updatedAt: now,
   };
-
-  if (amount >= AUTO_PAY_LIMIT) {
-    return hold(`$${amount.toFixed(2)} is over the $${AUTO_PAY_LIMIT} auto-pay limit`);
-  }
-
-  // Reserve first, then count, so two payouts racing can't both slip under the cap.
-  await col.insertOne({ ...base, status: "pending", createdAt: new Date().toISOString() });
-  const since = new Date(Date.now() - DAY_MS).toISOString();
-  const [agg] = await col
-    .aggregate<{ total: number }>([
-      { $match: { employeeId, status: { $in: ["pending", "paid"] }, createdAt: { $gte: since } } },
-      { $group: { _id: null, total: { $sum: "$amount" } } },
-    ])
-    .toArray();
-  const total = agg?.total ?? amount;
-  if (total > DAILY_CAP) {
-    return hold(`would put ${employeeId} at $${total.toFixed(2)} today, over the $${DAILY_CAP} daily cap`);
+  if (row.status === "needs_approval") {
+    row.reason = `${opts.reason ?? "reimbursement"} (over the $${AUTO_PAY_LIMIT} auto-pay limit)`;
   }
 
   try {
-    let stripeId: string;
-    let link: string | undefined;
-    if (mocked) {
-      stripeId = `mock_${id}`;
-      console.log(`[payout:mock] ${employeeId} <- $${amount.toFixed(2)} (${id})`);
+    await col.insertOne({ ...row });
+  } catch (e) {
+    if (!isDuplicateKey(e)) throw e;
+    const existing = await col.findOne({ idempotencyKey: row.idempotencyKey });
+    if (!existing) throw e;
+    return toResult(existing, true);
+  }
+
+  if (row.status === "needs_approval") return toResult(row, false);
+
+  // The row above is already counted, so two racing payouts can't both slip under the cap.
+  const total = await paidInWindow(employeeId);
+  if (total > DAILY_CAP) {
+    const reason = `${opts.reason ?? "reimbursement"} (would make $${total.toFixed(2)} in 24h, over the $${DAILY_CAP} daily cap)`;
+    await col.updateOne({ id: row.id, status: "pending" }, { $set: { status: "needs_approval", reason, updatedAt: now } });
+    return toResult({ ...row, status: "needs_approval", reason }, false);
+  }
+
+  return execute(row.id);
+}
+
+/**
+ * Move money for a ledger row that is `pending` (auto) or `approved` (manager).
+ * The status flip to `paying` is atomic, so only one caller ever reaches the rail.
+ */
+export async function execute(payoutId: string): Promise<PayoutResult> {
+  const col = await ledger();
+  const claimed = await col.findOneAndUpdate(
+    { id: payoutId, status: { $in: ["pending", "approved"] } },
+    { $set: { status: "paying", updatedAt: deps.now().toISOString() } },
+    { returnDocument: "after" },
+  );
+  if (!claimed) {
+    const current = await col.findOne({ id: payoutId });
+    if (!current) throw new Error(`no ledger row ${payoutId}`);
+    return toResult(current, true);
+  }
+
+  const employee = await (await deps.collections()).employees.findOne({ id: claimed.employeeId });
+  const usdcTo = usdcRecipient(employee as { payoutRail?: unknown; walletAddress?: unknown } | null);
+  const rail: Rail = usdcTo ? "usdc" : stripeConfigured() ? "stripe" : "mock";
+
+  try {
+    let res: RailResult;
+    if (rail === "usdc") {
+      res = await payWithUsdc({ to: usdcTo!, amount: claimed.amount });
+    } else if (rail === "stripe") {
+      res = await payWithStripe({
+        idempotencyKey: claimed.id,
+        employeeId: claimed.employeeId,
+        amount: claimed.amount,
+        transactionId: claimed.transactionId,
+      });
     } else {
-      ({ stripeId, link } = await sendStripe(id, employeeId, amount, opts.transactionId));
+      console.log(`[payout:mock] ${claimed.employeeId} <- $${claimed.amount.toFixed(2)} (${claimed.id})`);
+      res = { externalId: `mock_${claimed.id}` };
     }
-    await col.updateOne({ id }, { $set: { status: "paid", stripeId, link } });
-    return { id, status: "paid", amount, link, mocked };
+    const paidAt = deps.now().toISOString();
+    const set = {
+      status: "paid" as const,
+      rail,
+      link: res.link,
+      paidAt,
+      updatedAt: paidAt,
+      ...(rail === "usdc" ? { txHash: res.externalId } : { stripeId: res.externalId }),
+    };
+    await col.updateOne({ id: claimed.id, status: "paying" }, { $set: set, $unset: { error: "" } });
+    return toResult({ ...claimed, ...set }, false);
   } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    await col.updateOne({ id }, { $set: { status: "failed", reason } });
-    throw err;
+    const error = err instanceof Error ? err.message : String(err);
+    await col.updateOne(
+      { id: claimed.id, status: "paying" },
+      { $set: { status: "failed", rail, error, updatedAt: deps.now().toISOString() } },
+    );
+    console.error(`[payout] ${claimed.id} failed`, err);
+    return toResult({ ...claimed, status: "failed", rail, error }, false);
   }
 }
