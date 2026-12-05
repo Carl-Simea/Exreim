@@ -78,6 +78,23 @@ export interface MerchantInfo {
 
 export type Bucket = "work" | "unsure" | "personal";
 
+// ---- agent-a's contract (copied from Carl-Simea/Exreim@agent-a lib/types.ts; keep in sync) ----
+export type Tier = "work" | "unsure" | "personal";
+
+/** Written by the scoring agent, read by the dashboard. One per transaction (unique on transactionId). */
+export type Decision = {
+  transactionId: string;
+  employeeId: string;
+  tier: Tier;
+  score?: number; // 0..1, higher = more likely work
+  reason: string;
+  signals: string[];
+  createdAt: string; // ISO
+  paidAt?: string; // ISO, set by payout
+  amountPaid?: number;
+  source?: "live" | "seed";
+};
+
 /** The agreed contract: { score, bucket, reasons } plus a few extras. */
 export interface ScoreResult {
   chargeId: string;

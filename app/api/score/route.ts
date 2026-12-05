@@ -5,6 +5,7 @@
 // GET /api/score?limit=50  -> latest saved scores (handy for the dashboard)
 import { findCharge } from "../../../data/seed";
 import { getDb, saveScore } from "../../../lib/db";
+import { saveDecision } from "../../../lib/decisions";
 import { employeeExists, scoreAndExplain } from "../../../lib/pipeline";
 import type { Charge } from "../../../lib/types";
 
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
   let saved = false;
   try {
     saved = await saveScore(result);
+    await saveDecision(result, "live"); // agent-a's dashboard format
   } catch (err) {
     console.error("[api/score] Mongo save failed:", err);
   }

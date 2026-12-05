@@ -4,12 +4,16 @@ import type { ScoreResult } from "./types";
 // Cache the client across hot reloads / warm serverless invocations.
 const g = globalThis as unknown as { _mongo?: Promise<MongoClient> };
 
-export async function getDb(): Promise<Db | null> {
+export async function getClient(): Promise<MongoClient | null> {
   const uri = process.env.MONGODB_URI;
   if (!uri) return null;
   g._mongo ??= new MongoClient(uri).connect();
-  const client = await g._mongo;
-  return client.db(process.env.MONGODB_DB || "expense_agent");
+  return g._mongo;
+}
+
+export async function getDb(): Promise<Db | null> {
+  const client = await getClient();
+  return client ? client.db(process.env.MONGODB_DB || "expense_agent") : null;
 }
 
 /** Upsert by chargeId into the "scores" collection. Returns false if Mongo isn't configured. */
