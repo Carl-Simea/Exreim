@@ -58,6 +58,7 @@ export type EmailReceipt = {
   amount?: number;
   timestamp?: string;
   shipTo?: { label?: string; lat: number; lng: number }; // shipped orders only
+  items?: { name: string; price?: number; quantity?: number }[]; // line items, when the receipt has them
 };
 
 export type ScoringContext = {
@@ -96,6 +97,7 @@ export type SignalResult = {
   detail?: string; // longer phrase used in the explanation sentence
   learned?: "work" | "personal"; // feedback signal: 3+ consistent answers
   applicable?: boolean; // false = left out of the score (e.g. office signal while traveling)
+  items?: number; // receipt only: work share of the classified line items
   ref?: string; // calendar: matched event title; trip: trip id
 };
 
