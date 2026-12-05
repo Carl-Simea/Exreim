@@ -1,0 +1,1969 @@
+{
+  "employees": [
+    {
+      "id": "e1",
+      "name": "Maya Chen",
+      "office": {
+        "lat": 37.7897,
+        "lng": -122.3942,
+        "workHours": {
+          "start": 9,
+          "end": 18,
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "timeZone": "America/Los_Angeles"
+      },
+      "calendarEvents": [
+        {
+          "title": "Design team standup + coffee",
+          "start": "2026-10-05T09:00:00-07:00",
+          "end": "2026-10-05T09:30:00-07:00",
+          "location": "Office - Kitchen"
+        },
+        {
+          "title": "Lunch w/ Acme Health (Dana Ruiz)",
+          "start": "2026-10-07T12:00:00-07:00",
+          "end": "2026-10-07T13:30:00-07:00",
+          "lat": 37.7972,
+          "lng": -122.3994,
+          "location": "Kokkari Estiatorio, 200 Jackson St, San Francisco"
+        },
+        {
+          "title": "Onsite: Northwind HQ workshop",
+          "start": "2026-10-09T14:30:00-07:00",
+          "end": "2026-10-09T16:30:00-07:00",
+          "lat": 37.7706,
+          "lng": -122.3874,
+          "location": "500 Terry A Francois Blvd, San Francisco"
+        },
+        {
+          "title": "Flight UA 1532 SFO -> EWR",
+          "start": "2026-10-13T07:30:00-07:00",
+          "end": "2026-10-13T16:05:00-04:00",
+          "location": "SFO Terminal 3"
+        },
+        {
+          "title": "Brightline Capital kickoff",
+          "start": "2026-10-14T10:00:00-04:00",
+          "end": "2026-10-14T17:00:00-04:00",
+          "lat": 40.7069,
+          "lng": -74.0113,
+          "location": "Brightline Capital, 11 Wall St, New York"
+        },
+        {
+          "title": "Dinner w/ Brightline Capital",
+          "start": "2026-10-14T19:30:00-04:00",
+          "end": "2026-10-14T21:30:00-04:00",
+          "lat": 40.7553,
+          "lng": -73.9773,
+          "location": "The Capital Grille, 155 E 42nd St, New York"
+        },
+        {
+          "title": "Brightline Capital onsite day 2",
+          "start": "2026-10-15T09:30:00-04:00",
+          "end": "2026-10-15T16:30:00-04:00",
+          "lat": 40.7069,
+          "lng": -74.0113,
+          "location": "Brightline Capital, 11 Wall St, New York"
+        },
+        {
+          "title": "Flight UA 1781 EWR -> SFO",
+          "start": "2026-10-16T12:30:00-04:00",
+          "end": "2026-10-16T15:55:00-07:00",
+          "location": "Newark Terminal C"
+        },
+        {
+          "title": "Weekly design review",
+          "start": "2026-10-20T10:00:00-07:00",
+          "end": "2026-10-20T11:00:00-07:00",
+          "location": "Office - Room 4B"
+        },
+        {
+          "title": "Offsite prep: pick up snacks",
+          "start": "2026-10-29T11:00:00-07:00",
+          "end": "2026-10-29T12:00:00-07:00"
+        },
+        {
+          "title": "Q4 Team Offsite",
+          "start": "2026-10-30T09:30:00-07:00",
+          "end": "2026-10-30T17:00:00-07:00",
+          "lat": 37.7989,
+          "lng": -122.4589,
+          "location": "Presidio Officers' Club, 50 Moraga Ave, San Francisco"
+        },
+        {
+          "title": "1:1 lunch w/ Alex (new hire onboarding)",
+          "start": "2026-11-03T12:00:00-08:00",
+          "end": "2026-11-03T13:00:00-08:00",
+          "lat": 37.7925,
+          "lng": -122.3968,
+          "location": "Lucky Dumpling House, Sacramento St"
+        },
+        {
+          "title": "Sprint planning",
+          "start": "2026-11-10T10:00:00-08:00",
+          "end": "2026-11-10T11:30:00-08:00",
+          "location": "Office - Room 2A"
+        }
+      ],
+      "receipts": [
+        {
+          "merchant": "Blue Bottle Coffee",
+          "amount": 28.5,
+          "timestamp": "2026-10-05T09:13:00-07:00"
+        },
+        {
+          "merchant": "Kokkari Estiatorio",
+          "amount": 284.6,
+          "timestamp": "2026-10-07T13:22:00-07:00"
+        },
+        {
+          "merchant": "Uber",
+          "amount": 18.4,
+          "timestamp": "2026-10-09T14:24:00-07:00"
+        },
+        {
+          "merchant": "Amazon",
+          "amount": 64.21,
+          "timestamp": "2026-10-09T11:05:00-07:00"
+        },
+        {
+          "merchant": "United Airlines",
+          "amount": 612.4,
+          "timestamp": "2026-10-02T10:16:00-07:00"
+        },
+        {
+          "merchant": "New York Marriott Marquis",
+          "amount": 1146,
+          "timestamp": "2026-10-16T07:32:00-04:00"
+        },
+        {
+          "merchant": "The Capital Grille",
+          "amount": 412.8,
+          "timestamp": "2026-10-14T21:12:00-04:00"
+        },
+        {
+          "merchant": "DoorDash",
+          "amount": 32.1,
+          "timestamp": "2026-10-14T23:41:00-04:00"
+        },
+        {
+          "merchant": "Whole Foods Market",
+          "amount": 142.6,
+          "timestamp": "2026-10-29T11:34:00-07:00"
+        },
+        {
+          "merchant": "Presidio Officers' Club",
+          "amount": 1250,
+          "timestamp": "2026-10-30T10:02:00-07:00"
+        },
+        {
+          "merchant": "Lucky Dumpling House",
+          "amount": 48.6,
+          "timestamp": "2026-11-03T12:52:00-08:00"
+        },
+        {
+          "merchant": "Hilton Hawaiian Village",
+          "amount": 1384.5,
+          "timestamp": "2026-11-23T10:03:00-10:00"
+        }
+      ],
+      "feedback": [
+        {
+          "merchant": "Blue Bottle Coffee",
+          "answer": "Y",
+          "amount": 31.25,
+          "timestamp": "2026-08-10T09:40:00-07:00"
+        },
+        {
+          "merchant": "Blue Bottle Coffee",
+          "answer": "Y",
+          "amount": 26.5,
+          "timestamp": "2026-08-24T09:35:00-07:00"
+        },
+        {
+          "merchant": "Blue Bottle Coffee",
+          "answer": "Y",
+          "amount": 29.75,
+          "timestamp": "2026-09-14T09:20:00-07:00"
+        },
+        {
+          "merchant": "Blue Bottle Coffee",
+          "answer": "Y",
+          "amount": 24,
+          "timestamp": "2026-09-28T09:25:00-07:00"
+        },
+        {
+          "merchant": "Figma",
+          "answer": "Y",
+          "amount": 45,
+          "timestamp": "2026-07-02T08:00:00-07:00"
+        },
+        {
+          "merchant": "Figma",
+          "answer": "Y",
+          "amount": 45,
+          "timestamp": "2026-08-02T08:00:00-07:00"
+        },
+        {
+          "merchant": "Figma",
+          "answer": "Y",
+          "amount": 45,
+          "timestamp": "2026-09-02T08:00:00-07:00"
+        },
+        {
+          "merchant": "Netflix",
+          "answer": "N",
+          "amount": 22.99,
+          "timestamp": "2026-08-09T20:00:00-07:00"
+        },
+        {
+          "merchant": "Netflix",
+          "answer": "N",
+          "amount": 22.99,
+          "timestamp": "2026-09-09T20:00:00-07:00"
+        },
+        {
+          "merchant": "Safeway",
+          "answer": "N",
+          "amount": 94.12,
+          "timestamp": "2026-09-06T18:10:00-07:00"
+        }
+      ]
+    },
+    {
+      "id": "e2",
+      "name": "Jordan Patel",
+      "office": {
+        "lat": 37.7897,
+        "lng": -122.3942,
+        "workHours": {
+          "start": 9,
+          "end": 18,
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "timeZone": "America/Los_Angeles"
+      },
+      "calendarEvents": [
+        {
+          "title": "Infra standup (Jordan buys coffee)",
+          "start": "2026-10-06T09:15:00-07:00",
+          "end": "2026-10-06T09:45:00-07:00",
+          "location": "Office - Room 3C"
+        },
+        {
+          "title": "Architecture review",
+          "start": "2026-10-14T14:00:00-07:00",
+          "end": "2026-10-14T15:00:00-07:00",
+          "location": "Zoom"
+        },
+        {
+          "title": "DevOpsDays San Diego - Day 1",
+          "start": "2026-10-21T09:00:00-07:00",
+          "end": "2026-10-21T17:30:00-07:00",
+          "lat": 32.7066,
+          "lng": -117.1617,
+          "location": "San Diego Convention Center, 111 W Harbor Dr"
+        },
+        {
+          "title": "Dinner w/ Datadog folks",
+          "start": "2026-10-21T20:00:00-07:00",
+          "end": "2026-10-21T22:00:00-07:00",
+          "lat": 32.724,
+          "lng": -117.1696,
+          "location": "Little Italy, San Diego"
+        },
+        {
+          "title": "DevOpsDays San Diego - Day 2",
+          "start": "2026-10-22T09:00:00-07:00",
+          "end": "2026-10-22T15:30:00-07:00",
+          "lat": 32.7066,
+          "lng": -117.1617,
+          "location": "San Diego Convention Center, 111 W Harbor Dr"
+        },
+        {
+          "title": "Midway Logistics QBR",
+          "start": "2026-11-04T10:00:00-06:00",
+          "end": "2026-11-04T16:00:00-06:00",
+          "lat": 41.8858,
+          "lng": -87.6316,
+          "location": "Midway Logistics, 222 W Washington St, Chicago"
+        },
+        {
+          "title": "Dinner w/ Midway Logistics execs",
+          "start": "2026-11-04T19:00:00-06:00",
+          "end": "2026-11-04T21:30:00-06:00",
+          "lat": 41.9008,
+          "lng": -87.6283,
+          "location": "Gibsons Bar & Steakhouse, 1028 N Rush St, Chicago"
+        },
+        {
+          "title": "Midway Logistics - integration working session",
+          "start": "2026-11-05T09:00:00-06:00",
+          "end": "2026-11-05T14:00:00-06:00",
+          "lat": 41.8858,
+          "lng": -87.6316,
+          "location": "Midway Logistics, 222 W Washington St, Chicago"
+        },
+        {
+          "title": "Onsite @ Stanford Health IT",
+          "start": "2026-11-12T13:00:00-08:00",
+          "end": "2026-11-12T15:00:00-08:00",
+          "lat": 37.4419,
+          "lng": -122.143,
+          "location": "Stanford Health IT, Palo Alto"
+        },
+        {
+          "title": "Infra on-call handoff",
+          "start": "2026-11-16T10:00:00-08:00",
+          "end": "2026-11-16T10:30:00-08:00",
+          "location": "Zoom"
+        },
+        {
+          "title": "Team happy hour - Q4 wins",
+          "start": "2026-11-19T17:30:00-08:00",
+          "end": "2026-11-19T19:30:00-08:00",
+          "lat": 37.7853,
+          "lng": -122.397,
+          "location": "The Parlor, SoMa"
+        }
+      ],
+      "receipts": [
+        {
+          "merchant": "Philz Coffee",
+          "amount": 34.5,
+          "timestamp": "2026-10-06T09:31:00-07:00"
+        },
+        {
+          "merchant": "DevOpsDays San Diego",
+          "amount": 450,
+          "timestamp": "2026-10-05T15:02:00-07:00"
+        },
+        {
+          "merchant": "Marriott San Diego Downtown",
+          "amount": 489.32,
+          "timestamp": "2026-10-22T08:03:00-07:00"
+        },
+        {
+          "merchant": "The Crack Shack",
+          "amount": 96.4,
+          "timestamp": "2026-10-21T21:48:00-07:00"
+        },
+        {
+          "merchant": "United Airlines",
+          "amount": 534.8,
+          "timestamp": "2026-10-20T16:41:00-07:00"
+        },
+        {
+          "merchant": "Hilton Garden Inn",
+          "amount": 612.44,
+          "timestamp": "2026-11-05T07:47:00-06:00"
+        },
+        {
+          "merchant": "Gibsons Bar & Steakhouse",
+          "amount": 388.2,
+          "timestamp": "2026-11-04T21:35:00-06:00"
+        },
+        {
+          "merchant": "The Parlor",
+          "amount": 318.4,
+          "timestamp": "2026-11-19T19:33:00-08:00"
+        },
+        {
+          "merchant": "Gaslamp Day Spa",
+          "amount": 140,
+          "timestamp": "2026-10-21T18:02:00-07:00"
+        }
+      ],
+      "feedback": [
+        {
+          "merchant": "Philz Coffee",
+          "answer": "Y",
+          "amount": 36.25,
+          "timestamp": "2026-08-11T09:30:00-07:00"
+        },
+        {
+          "merchant": "Philz Coffee",
+          "answer": "Y",
+          "amount": 29.5,
+          "timestamp": "2026-08-25T09:30:00-07:00"
+        },
+        {
+          "merchant": "Philz Coffee",
+          "answer": "Y",
+          "amount": 33.75,
+          "timestamp": "2026-09-08T09:30:00-07:00"
+        },
+        {
+          "merchant": "Philz Coffee",
+          "answer": "Y",
+          "amount": 38,
+          "timestamp": "2026-09-22T09:30:00-07:00"
+        },
+        {
+          "merchant": "GitHub",
+          "answer": "Y",
+          "amount": 84,
+          "timestamp": "2026-07-03T06:00:00-07:00"
+        },
+        {
+          "merchant": "GitHub",
+          "answer": "Y",
+          "amount": 84,
+          "timestamp": "2026-08-03T06:00:00-07:00"
+        },
+        {
+          "merchant": "GitHub",
+          "answer": "Y",
+          "amount": 84,
+          "timestamp": "2026-09-03T06:00:00-07:00"
+        },
+        {
+          "merchant": "AWS",
+          "answer": "Y",
+          "amount": 276.4,
+          "timestamp": "2026-08-02T05:00:00-07:00"
+        },
+        {
+          "merchant": "AWS",
+          "answer": "Y",
+          "amount": 301.85,
+          "timestamp": "2026-09-02T05:00:00-07:00"
+        },
+        {
+          "merchant": "AWS",
+          "answer": "Y",
+          "amount": 312.47,
+          "timestamp": "2026-10-02T05:00:00-07:00"
+        },
+        {
+          "merchant": "Spotify",
+          "answer": "N",
+          "amount": 11.99,
+          "timestamp": "2026-08-09T07:00:00-07:00"
+        },
+        {
+          "merchant": "Spotify",
+          "answer": "N",
+          "amount": 11.99,
+          "timestamp": "2026-09-09T07:00:00-07:00"
+        },
+        {
+          "merchant": "DoorDash",
+          "answer": "N",
+          "amount": 19.4,
+          "timestamp": "2026-09-17T12:50:00-07:00"
+        },
+        {
+          "merchant": "DoorDash",
+          "answer": "N",
+          "amount": 22.15,
+          "timestamp": "2026-09-24T12:40:00-07:00"
+        }
+      ]
+    },
+    {
+      "id": "e3",
+      "name": "Sam Okafor",
+      "office": {
+        "lat": 40.7484,
+        "lng": -73.9857,
+        "workHours": {
+          "start": 9,
+          "end": 18,
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "timeZone": "America/New_York"
+      },
+      "calendarEvents": [
+        {
+          "title": "Team standup + coffee",
+          "start": "2026-10-06T09:00:00-04:00",
+          "end": "2026-10-06T09:30:00-04:00",
+          "location": "Office - Room 12"
+        },
+        {
+          "title": "Client lunch: Harbor Mutual",
+          "start": "2026-10-09T12:45:00-04:00",
+          "end": "2026-10-09T14:15:00-04:00",
+          "lat": 40.7615,
+          "lng": -73.9818,
+          "location": "Le Bernardin, 155 W 51st St, New York"
+        },
+        {
+          "title": "Vendor call: data provider",
+          "start": "2026-10-20T15:00:00-04:00",
+          "end": "2026-10-20T15:30:00-04:00",
+          "location": "Zoom"
+        },
+        {
+          "title": "Lonestar Energy workshop - Day 1",
+          "start": "2026-10-27T13:30:00-05:00",
+          "end": "2026-10-27T18:00:00-05:00",
+          "lat": 30.2672,
+          "lng": -97.7431,
+          "location": "Lonestar Energy, 600 Congress Ave, Austin"
+        },
+        {
+          "title": "Lunch w/ Lonestar team",
+          "start": "2026-10-28T11:30:00-05:00",
+          "end": "2026-10-28T13:00:00-05:00",
+          "lat": 30.2701,
+          "lng": -97.7313,
+          "location": "Franklin Barbecue, 900 E 11th St, Austin"
+        },
+        {
+          "title": "Lonestar Energy workshop - Day 2",
+          "start": "2026-10-28T13:30:00-05:00",
+          "end": "2026-10-28T17:00:00-05:00",
+          "lat": 30.2672,
+          "lng": -97.7431,
+          "location": "Lonestar Energy, 600 Congress Ave, Austin"
+        },
+        {
+          "title": "Lonestar wrap-up",
+          "start": "2026-10-29T09:00:00-05:00",
+          "end": "2026-10-29T12:30:00-05:00",
+          "lat": 30.2672,
+          "lng": -97.7431,
+          "location": "Lonestar Energy, 600 Congress Ave, Austin"
+        },
+        {
+          "title": "Release night - v2.4 launch",
+          "start": "2026-11-10T18:00:00-05:00",
+          "end": "2026-11-10T22:30:00-05:00",
+          "lat": 40.7484,
+          "lng": -73.9857,
+          "location": "Office - War room"
+        },
+        {
+          "title": "Sprint kickoff breakfast",
+          "start": "2026-11-12T08:30:00-05:00",
+          "end": "2026-11-12T09:30:00-05:00",
+          "lat": 40.7484,
+          "lng": -73.9857,
+          "location": "Office - Kitchen"
+        },
+        {
+          "title": "Quarterly board prep",
+          "start": "2026-11-18T14:00:00-05:00",
+          "end": "2026-11-18T16:00:00-05:00",
+          "location": "Office - Board room"
+        }
+      ],
+      "receipts": [
+        {
+          "merchant": "Le Bernardin",
+          "amount": 498.75,
+          "timestamp": "2026-10-09T14:20:00-04:00"
+        },
+        {
+          "merchant": "Delta Air Lines",
+          "amount": 487.6,
+          "timestamp": "2026-10-14T11:03:00-04:00"
+        },
+        {
+          "merchant": "Hotel Van Zandt",
+          "amount": 828.9,
+          "timestamp": "2026-10-29T08:02:00-05:00"
+        },
+        {
+          "merchant": "Franklin Barbecue",
+          "amount": 186.5,
+          "timestamp": "2026-10-28T11:47:00-05:00"
+        },
+        {
+          "merchant": "Staples",
+          "amount": 47.62,
+          "timestamp": "2026-11-05T12:16:00-05:00"
+        },
+        {
+          "merchant": "Kismet Bagel Co",
+          "amount": 64.3,
+          "timestamp": "2026-11-12T08:46:00-05:00"
+        },
+        {
+          "merchant": "Allens Boots",
+          "amount": 289,
+          "timestamp": "2026-10-28T17:31:00-05:00"
+        }
+      ],
+      "feedback": [
+        {
+          "merchant": "Joe Coffee",
+          "answer": "Y",
+          "amount": 27.6,
+          "timestamp": "2026-08-12T09:10:00-04:00"
+        },
+        {
+          "merchant": "Joe Coffee",
+          "answer": "Y",
+          "amount": 24.8,
+          "timestamp": "2026-08-26T09:05:00-04:00"
+        },
+        {
+          "merchant": "Joe Coffee",
+          "answer": "Y",
+          "amount": 30.2,
+          "timestamp": "2026-09-15T09:15:00-04:00"
+        },
+        {
+          "merchant": "Zoom",
+          "answer": "Y",
+          "amount": 15.99,
+          "timestamp": "2026-08-04T08:00:00-04:00"
+        },
+        {
+          "merchant": "Zoom",
+          "answer": "Y",
+          "amount": 15.99,
+          "timestamp": "2026-09-04T08:00:00-04:00"
+        },
+        {
+          "merchant": "Zoom",
+          "answer": "Y",
+          "amount": 15.99,
+          "timestamp": "2026-10-04T08:00:00-04:00"
+        },
+        {
+          "merchant": "Seamless",
+          "answer": "N",
+          "amount": 17.35,
+          "timestamp": "2026-09-10T12:35:00-04:00"
+        },
+        {
+          "merchant": "Seamless",
+          "answer": "N",
+          "amount": 15.9,
+          "timestamp": "2026-09-23T12:20:00-04:00"
+        },
+        {
+          "merchant": "Duane Reade",
+          "answer": "N",
+          "amount": 18.77,
+          "timestamp": "2026-09-18T18:30:00-04:00"
+        }
+      ]
+    }
+  ],
+  "charges": [
+    {
+      "id": "c001",
+      "employeeId": "e1",
+      "merchant": "TST* BLUE BOTTLE COFFE",
+      "category": "Restaurants",
+      "amount": 28.5,
+      "timestamp": "2026-10-05T09:12:00-07:00",
+      "lat": 37.791,
+      "lng": -122.399,
+      "status": "pending",
+      "label": "work",
+      "note": "team coffee during standup on calendar; receipt; always expensed per feedback"
+    },
+    {
+      "id": "c002",
+      "employeeId": "e1",
+      "merchant": "FIGMA* MONTHLY RENEWAL",
+      "category": "Software",
+      "amount": 45,
+      "timestamp": "2026-10-02T08:00:00-07:00",
+      "lat": 37.7502,
+      "lng": -122.4337,
+      "status": "pending",
+      "label": "work",
+      "note": "design tool seat, consistently answered Y"
+    },
+    {
+      "id": "c003",
+      "employeeId": "e1",
+      "merchant": "NETFLIX.COM",
+      "category": "Digital Goods",
+      "amount": 22.99,
+      "timestamp": "2026-10-09T20:00:00-07:00",
+      "lat": 37.7502,
+      "lng": -122.4337,
+      "status": "pending",
+      "label": "personal",
+      "note": "personal streaming subscription"
+    },
+    {
+      "id": "c004",
+      "employeeId": "e1",
+      "merchant": "SAFEWAY #1490",
+      "category": "Grocery Stores",
+      "amount": 87.34,
+      "timestamp": "2026-10-04T17:45:00-07:00",
+      "lat": 37.7495,
+      "lng": -122.4312,
+      "status": "pending",
+      "label": "personal",
+      "note": "Sunday groceries near home"
+    },
+    {
+      "id": "c005",
+      "employeeId": "e1",
+      "merchant": "SQ *LUCKY DUMPLING HS",
+      "category": "Restaurants",
+      "amount": 16.75,
+      "timestamp": "2026-10-06T12:40:00-07:00",
+      "lat": 37.7925,
+      "lng": -122.3968,
+      "status": "pending",
+      "label": "personal",
+      "note": "solo weekday lunch near office, no meeting; single-person amount"
+    },
+    {
+      "id": "c006",
+      "employeeId": "e1",
+      "merchant": "KOKKARI ESTIATORIO",
+      "category": "Restaurants",
+      "amount": 284.6,
+      "timestamp": "2026-10-07T13:21:00-07:00",
+      "lat": 37.7972,
+      "lng": -122.3994,
+      "status": "pending",
+      "label": "work",
+      "note": "client lunch with Acme Health on calendar at this restaurant; receipt"
+    },
+    {
+      "id": "c007",
+      "employeeId": "e1",
+      "merchant": "UBER   *TRIP",
+      "category": "Ground Transportation",
+      "amount": 18.4,
+      "timestamp": "2026-10-09T14:23:00-07:00",
+      "lat": 37.7706,
+      "lng": -122.3874,
+      "status": "pending",
+      "label": "work",
+      "note": "ride to Northwind HQ onsite workshop on calendar"
+    },
+    {
+      "id": "c008",
+      "employeeId": "e1",
+      "merchant": "AMZN Mktp US*2K3LM81Q0",
+      "category": "Merchandise",
+      "amount": 64.21,
+      "timestamp": "2026-10-09T11:04:00-07:00",
+      "lat": 37.7502,
+      "lng": -122.4337,
+      "status": "pending",
+      "label": "work",
+      "note": "label maker and toner shipped to office; receipt submitted"
+    },
+    {
+      "id": "c009",
+      "employeeId": "e1",
+      "merchant": "AMZN Mktp US*7H1QZ0RT2",
+      "category": "Merchandise",
+      "amount": 129.99,
+      "timestamp": "2026-10-11T21:18:00-07:00",
+      "lat": 37.7502,
+      "lng": -122.4337,
+      "status": "pending",
+      "label": "personal",
+      "note": "Sunday night order (air fryer), home delivery, no receipt"
+    },
+    {
+      "id": "c010",
+      "employeeId": "e1",
+      "merchant": "UNITED 0162345678901",
+      "category": "Airlines",
+      "amount": 612.4,
+      "timestamp": "2026-10-02T10:15:00-07:00",
+      "lat": 37.7502,
+      "lng": -122.4337,
+      "status": "pending",
+      "label": "work",
+      "note": "SFO-EWR roundtrip for Brightline Capital meetings in NYC"
+    },
+    {
+      "id": "c011",
+      "employeeId": "e1",
+      "merchant": "UBER   *TRIP",
+      "category": "Ground Transportation",
+      "amount": 52.3,
+      "timestamp": "2026-10-13T06:05:00-07:00",
+      "lat": 37.7502,
+      "lng": -122.4337,
+      "status": "pending",
+      "label": "work",
+      "note": "home to SFO before UA flight to NYC"
+    },
+    {
+      "id": "c012",
+      "employeeId": "e1",
+      "merchant": "NYC TAXI 4H21 MED",
+      "category": "Ground Transportation",
+      "amount": 71.25,
+      "timestamp": "2026-10-13T16:48:00-04:00",
+      "lat": 40.6895,
+      "lng": -74.1745,
+      "status": "pending",
+      "label": "work",
+      "note": "taxi from Newark airport to Manhattan hotel on business trip"
+    },
+    {
+      "id": "c013",
+      "employeeId": "e1",
+      "merchant": "NEW YORK MARRIOTT MARQUIS",
+      "category": "Lodging",
+      "amount": 1146,
+      "timestamp": "2026-10-16T07:30:00-04:00",
+      "lat": 40.7586,
+      "lng": -73.9862,
+      "status": "pending",
+      "label": "work",
+      "note": "3-night hotel during NYC client trip; folio receipt"
+    },
+    {
+      "id": "c014",
+      "employeeId": "e1",
+      "merchant": "SQ *BLUESTONE LANE FIDI",
+      "category": "Restaurants",
+      "amount": 14.2,
+      "timestamp": "2026-10-14T08:15:00-04:00",
+      "lat": 40.7071,
+      "lng": -74.0098,
+      "status": "pending",
+      "label": "work",
+      "note": "travel breakfast near client office during NYC trip"
+    },
+    {
+      "id": "c015",
+      "employeeId": "e1",
+      "merchant": "THE CAPITAL GRILLE 0042",
+      "category": "Restaurants",
+      "amount": 412.8,
+      "timestamp": "2026-10-14T21:10:00-04:00",
+      "lat": 40.7553,
+      "lng": -73.9773,
+      "status": "pending",
+      "label": "work",
+      "note": "client dinner with Brightline on calendar at this restaurant; receipt"
+    },
+    {
+      "id": "c016",
+      "employeeId": "e1",
+      "merchant": "DD *DOORDASH JOESPIZZA",
+      "category": "Fast Food",
+      "amount": 32.1,
+      "timestamp": "2026-10-14T23:40:00-04:00",
+      "lat": 40.7586,
+      "lng": -73.9862,
+      "status": "pending",
+      "label": "work",
+      "note": "late-night food delivered to hotel during business trip; travel meal"
+    },
+    {
+      "id": "c017",
+      "employeeId": "e1",
+      "merchant": "MOMA DESIGN STORE",
+      "category": "Merchandise",
+      "amount": 68,
+      "timestamp": "2026-10-15T18:20:00-04:00",
+      "lat": 40.7614,
+      "lng": -73.9776,
+      "status": "pending",
+      "label": "personal",
+      "note": "souvenir shopping after client meetings on NYC trip"
+    },
+    {
+      "id": "c018",
+      "employeeId": "e1",
+      "merchant": "LYFT   *RIDE THU 4PM",
+      "category": "Ground Transportation",
+      "amount": 24.6,
+      "timestamp": "2026-10-15T16:42:00-04:00",
+      "lat": 40.7069,
+      "lng": -74.0113,
+      "status": "pending",
+      "label": "work",
+      "note": "ride from Brightline office back to hotel on trip"
+    },
+    {
+      "id": "c019",
+      "employeeId": "e1",
+      "merchant": "HUDSON NEWS EWR C",
+      "category": "Merchandise",
+      "amount": 9.48,
+      "timestamp": "2026-10-16T11:20:00-04:00",
+      "lat": 40.6895,
+      "lng": -74.1745,
+      "status": "pending",
+      "label": "personal",
+      "note": "magazine and gum at airport during trip, not a meal"
+    },
+    {
+      "id": "c020",
+      "employeeId": "e1",
+      "merchant": "SPOTIFY USA",
+      "category": "Digital Goods",
+      "amount": 11.99,
+      "timestamp": "2026-10-15T03:00:00-07:00",
+      "lat": 37.7502,
+      "lng": -122.4337,
+      "status": "pending",
+      "label": "personal",
+      "note": "personal music subscription renewal, happened to bill during trip"
+    },
+    {
+      "id": "c021",
+      "employeeId": "e1",
+      "merchant": "UBER   *TRIP",
+      "category": "Ground Transportation",
+      "amount": 48.9,
+      "timestamp": "2026-10-16T16:45:00-07:00",
+      "lat": 37.6213,
+      "lng": -122.379,
+      "status": "pending",
+      "label": "work",
+      "note": "SFO to home returning from NYC business trip"
+    },
+    {
+      "id": "c022",
+      "employeeId": "e1",
+      "merchant": "TST* BLUE BOTTLE COFFE",
+      "category": "Restaurants",
+      "amount": 22.75,
+      "timestamp": "2026-10-20T09:05:00-07:00",
+      "lat": 37.791,
+      "lng": -122.399,
+      "status": "pending",
+      "label": "work",
+      "note": "coffee round before design review; multi-drink amount, merchant always Y"
+    },
+    {
+      "id": "c023",
+      "employeeId": "e1",
+      "merchant": "SQ *TARTINE MANUFACTORY",
+      "category": "Restaurants",
+      "amount": 31.4,
+      "timestamp": "2026-10-24T10:30:00-07:00",
+      "lat": 37.7621,
+      "lng": -122.4116,
+      "status": "pending",
+      "label": "personal",
+      "note": "Saturday brunch in the Mission"
+    },
+    {
+      "id": "c024",
+      "employeeId": "e1",
+      "merchant": "UBER   *TRIP",
+      "category": "Ground Transportation",
+      "amount": 19.8,
+      "timestamp": "2026-10-24T23:50:00-07:00",
+      "lat": 37.7599,
+      "lng": -122.4148,
+      "status": "pending",
+      "label": "personal",
+      "note": "Saturday late-night ride home, no work event"
+    },
+    {
+      "id": "c025",
+      "employeeId": "e1",
+      "merchant": "CHEVRON 0091234",
+      "category": "Gas Stations",
+      "amount": 58.2,
+      "timestamp": "2026-10-26T08:10:00-07:00",
+      "lat": 37.7459,
+      "lng": -122.4268,
+      "status": "pending",
+      "label": "personal",
+      "note": "commute gas fill-up near home, commuting not reimbursable"
+    },
+    {
+      "id": "c026",
+      "employeeId": "e1",
+      "merchant": "WHOLEFDS SOM 10234",
+      "category": "Grocery Stores",
+      "amount": 142.6,
+      "timestamp": "2026-10-29T11:32:00-07:00",
+      "lat": 37.7811,
+      "lng": -122.4035,
+      "status": "pending",
+      "label": "work",
+      "note": "snacks for Q4 team offsite (offsite prep on calendar); receipt"
+    },
+    {
+      "id": "c027",
+      "employeeId": "e1",
+      "merchant": "PRESIDIO OFFICERS CLUB",
+      "category": "Entertainment",
+      "amount": 1250,
+      "timestamp": "2026-10-30T10:00:00-07:00",
+      "lat": 37.7989,
+      "lng": -122.4589,
+      "status": "pending",
+      "label": "work",
+      "note": "venue fee for Q4 team offsite on calendar; receipt"
+    },
+    {
+      "id": "c028",
+      "employeeId": "e1",
+      "merchant": "PAYPAL *STEAMGAMES",
+      "category": "Digital Goods",
+      "amount": 59.99,
+      "timestamp": "2026-10-31T22:14:00-07:00",
+      "lat": 37.7502,
+      "lng": -122.4337,
+      "status": "pending",
+      "label": "personal",
+      "note": "video game purchase on a Saturday night"
+    },
+    {
+      "id": "c029",
+      "employeeId": "e1",
+      "merchant": "FIGMA* MONTHLY RENEWAL",
+      "category": "Software",
+      "amount": 45,
+      "timestamp": "2026-11-02T08:00:00-08:00",
+      "lat": 37.7502,
+      "lng": -122.4337,
+      "status": "pending",
+      "label": "work",
+      "note": "recurring design tool subscription"
+    },
+    {
+      "id": "c030",
+      "employeeId": "e1",
+      "merchant": "NETFLIX.COM",
+      "category": "Digital Goods",
+      "amount": 22.99,
+      "timestamp": "2026-11-09T20:00:00-08:00",
+      "lat": 37.7502,
+      "lng": -122.4337,
+      "status": "pending",
+      "label": "personal",
+      "note": "personal streaming renewal, prior answers N"
+    },
+    {
+      "id": "c031",
+      "employeeId": "e1",
+      "merchant": "SQ *LUCKY DUMPLING HS",
+      "category": "Restaurants",
+      "amount": 48.6,
+      "timestamp": "2026-11-03T12:51:00-08:00",
+      "lat": 37.7925,
+      "lng": -122.3968,
+      "status": "pending",
+      "label": "work",
+      "note": "onboarding lunch with new hire on calendar at this place; same merchant as personal c005"
+    },
+    {
+      "id": "c032",
+      "employeeId": "e1",
+      "merchant": "STARBUCKS STORE 05823",
+      "category": "Restaurants",
+      "amount": 6.45,
+      "timestamp": "2026-11-04T08:40:00-08:00",
+      "lat": 37.7889,
+      "lng": -122.3965,
+      "status": "pending",
+      "label": "personal",
+      "note": "single coffee near office on a weekday, no meeting"
+    },
+    {
+      "id": "c033",
+      "employeeId": "e1",
+      "merchant": "APPLE.COM/BILL",
+      "category": "Digital Goods",
+      "amount": 9.99,
+      "timestamp": "2026-11-05T02:10:00-08:00",
+      "lat": 37.7502,
+      "lng": -122.4337,
+      "status": "pending",
+      "label": "personal",
+      "note": "personal iCloud storage plan"
+    },
+    {
+      "id": "c034",
+      "employeeId": "e1",
+      "merchant": "AMZN Mktp US*9P4RT2KL1",
+      "category": "Merchandise",
+      "amount": 38.97,
+      "timestamp": "2026-11-06T13:00:00-08:00",
+      "lat": 37.7502,
+      "lng": -122.4337,
+      "status": "pending",
+      "label": "personal",
+      "note": "phone case and charger to home address, no receipt; weekday daytime but personal"
+    },
+    {
+      "id": "c035",
+      "employeeId": "e1",
+      "merchant": "SQ *NOB HILL NAIL STUDIO",
+      "category": "Health & Beauty",
+      "amount": 55,
+      "timestamp": "2026-11-10T12:15:00-08:00",
+      "lat": 37.7932,
+      "lng": -122.4145,
+      "status": "pending",
+      "label": "personal",
+      "note": "manicure during weekday lunch break"
+    },
+    {
+      "id": "c036",
+      "employeeId": "e1",
+      "merchant": "HAWAIIAN AIR 1732123456789",
+      "category": "Airlines",
+      "amount": 689.2,
+      "timestamp": "2026-10-22T21:05:00-07:00",
+      "lat": 37.7502,
+      "lng": -122.4337,
+      "status": "pending",
+      "label": "personal",
+      "note": "Honolulu vacation flight, no work events at destination"
+    },
+    {
+      "id": "c037",
+      "employeeId": "e1",
+      "merchant": "HILTON HAWAIIAN VILLAGE",
+      "category": "Lodging",
+      "amount": 1384.5,
+      "timestamp": "2026-11-23T10:00:00-10:00",
+      "lat": 21.2843,
+      "lng": -157.836,
+      "status": "pending",
+      "label": "personal",
+      "note": "vacation hotel in Waikiki over a weekend, no work calendar; has receipt anyway"
+    },
+    {
+      "id": "c038",
+      "employeeId": "e1",
+      "merchant": "SQ *LEONARDS BAKERY",
+      "category": "Restaurants",
+      "amount": 18.4,
+      "timestamp": "2026-11-21T09:15:00-10:00",
+      "lat": 21.2847,
+      "lng": -157.8136,
+      "status": "pending",
+      "label": "personal",
+      "note": "malasadas on vacation"
+    },
+    {
+      "id": "c039",
+      "employeeId": "e1",
+      "merchant": "TST* DUKES WAIKIKI",
+      "category": "Restaurants",
+      "amount": 136.75,
+      "timestamp": "2026-11-21T19:40:00-10:00",
+      "lat": 21.2768,
+      "lng": -157.8275,
+      "status": "pending",
+      "label": "personal",
+      "note": "vacation dinner, no work event in Honolulu"
+    },
+    {
+      "id": "c040",
+      "employeeId": "e1",
+      "merchant": "UBER   *TRIP",
+      "category": "Ground Transportation",
+      "amount": 41.2,
+      "timestamp": "2026-11-20T16:30:00-10:00",
+      "lat": 21.3187,
+      "lng": -157.9225,
+      "status": "pending",
+      "label": "personal",
+      "note": "airport to Waikiki at start of vacation"
+    },
+    {
+      "id": "c041",
+      "employeeId": "e2",
+      "merchant": "SQ *PHILZ COFFEE FRONT",
+      "category": "Restaurants",
+      "amount": 34.5,
+      "timestamp": "2026-10-06T09:30:00-07:00",
+      "lat": 37.7905,
+      "lng": -122.3979,
+      "status": "pending",
+      "label": "work",
+      "note": "team coffee round at standup on calendar; receipt; merchant always Y"
+    },
+    {
+      "id": "c042",
+      "employeeId": "e2",
+      "merchant": "GITHUB INC",
+      "category": "Software",
+      "amount": 84,
+      "timestamp": "2026-10-03T06:00:00-07:00",
+      "lat": 37.7599,
+      "lng": -122.4148,
+      "status": "pending",
+      "label": "work",
+      "note": "GitHub team seats, recurring and always Y"
+    },
+    {
+      "id": "c043",
+      "employeeId": "e2",
+      "merchant": "HULU 877-8244858",
+      "category": "Digital Goods",
+      "amount": 17.99,
+      "timestamp": "2026-10-07T04:00:00-07:00",
+      "lat": 37.7599,
+      "lng": -122.4148,
+      "status": "pending",
+      "label": "personal",
+      "note": "personal streaming subscription"
+    },
+    {
+      "id": "c044",
+      "employeeId": "e2",
+      "merchant": "SPOTIFY USA",
+      "category": "Digital Goods",
+      "amount": 11.99,
+      "timestamp": "2026-10-09T07:00:00-07:00",
+      "lat": 37.7599,
+      "lng": -122.4148,
+      "status": "pending",
+      "label": "personal",
+      "note": "personal music subscription, prior answers N"
+    },
+    {
+      "id": "c045",
+      "employeeId": "e2",
+      "merchant": "DD *DOORDASH CHIPOTLE",
+      "category": "Fast Food",
+      "amount": 17.85,
+      "timestamp": "2026-10-08T12:45:00-07:00",
+      "lat": 37.7897,
+      "lng": -122.3942,
+      "status": "pending",
+      "label": "personal",
+      "note": "solo lunch delivered to office on a normal workday; DoorDash answered N before"
+    },
+    {
+      "id": "c046",
+      "employeeId": "e2",
+      "merchant": "SOUTHWES 5262123456789",
+      "category": "Airlines",
+      "amount": 248.96,
+      "timestamp": "2026-10-12T19:20:00-07:00",
+      "lat": 37.7599,
+      "lng": -122.4148,
+      "status": "pending",
+      "label": "work",
+      "note": "SFO-SAN flight for DevOpsDays conference on calendar"
+    },
+    {
+      "id": "c047",
+      "employeeId": "e2",
+      "merchant": "DEVOPSDAYS SAN DIEGO",
+      "category": "Professional Services",
+      "amount": 450,
+      "timestamp": "2026-10-05T15:00:00-07:00",
+      "lat": 37.7897,
+      "lng": -122.3942,
+      "status": "pending",
+      "label": "work",
+      "note": "conference registration; receipt"
+    },
+    {
+      "id": "c048",
+      "employeeId": "e2",
+      "merchant": "LYFT   *RIDE WED 8AM",
+      "category": "Ground Transportation",
+      "amount": 21.4,
+      "timestamp": "2026-10-21T08:20:00-07:00",
+      "lat": 32.7338,
+      "lng": -117.1933,
+      "status": "pending",
+      "label": "work",
+      "note": "San Diego airport to convention center on conference day"
+    },
+    {
+      "id": "c049",
+      "employeeId": "e2",
+      "merchant": "MARRIOTT SAN DIEGO DT",
+      "category": "Lodging",
+      "amount": 489.32,
+      "timestamp": "2026-10-22T08:00:00-07:00",
+      "lat": 32.709,
+      "lng": -117.162,
+      "status": "pending",
+      "label": "work",
+      "note": "conference hotel next to convention center; receipt"
+    },
+    {
+      "id": "c050",
+      "employeeId": "e2",
+      "merchant": "SQ *HODADS DOWNTOWN",
+      "category": "Restaurants",
+      "amount": 23.1,
+      "timestamp": "2026-10-21T13:00:00-07:00",
+      "lat": 32.7135,
+      "lng": -117.1585,
+      "status": "pending",
+      "label": "work",
+      "note": "lunch during conference travel"
+    },
+    {
+      "id": "c051",
+      "employeeId": "e2",
+      "merchant": "TST* THE CRACK SHACK LITT",
+      "category": "Restaurants",
+      "amount": 96.4,
+      "timestamp": "2026-10-21T21:46:00-07:00",
+      "lat": 32.724,
+      "lng": -117.1696,
+      "status": "pending",
+      "label": "work",
+      "note": "dinner with Datadog contacts on calendar in Little Italy; receipt"
+    },
+    {
+      "id": "c052",
+      "employeeId": "e2",
+      "merchant": "SQ *GASLAMP DAY SPA",
+      "category": "Health & Beauty",
+      "amount": 140,
+      "timestamp": "2026-10-21T18:00:00-07:00",
+      "lat": 32.7116,
+      "lng": -117.1597,
+      "status": "pending",
+      "label": "personal",
+      "note": "massage during conference trip; personal even with receipt"
+    },
+    {
+      "id": "c053",
+      "employeeId": "e2",
+      "merchant": "LYFT   *RIDE THU 4PM",
+      "category": "Ground Transportation",
+      "amount": 19.75,
+      "timestamp": "2026-10-22T16:10:00-07:00",
+      "lat": 32.7066,
+      "lng": -117.1617,
+      "status": "pending",
+      "label": "work",
+      "note": "convention center to airport after conference"
+    },
+    {
+      "id": "c054",
+      "employeeId": "e2",
+      "merchant": "UNITED 0167712345602",
+      "category": "Airlines",
+      "amount": 534.8,
+      "timestamp": "2026-10-20T16:40:00-07:00",
+      "lat": 37.7599,
+      "lng": -122.4148,
+      "status": "pending",
+      "label": "work",
+      "note": "SFO-ORD roundtrip for Midway Logistics QBR in Chicago; receipt"
+    },
+    {
+      "id": "c055",
+      "employeeId": "e2",
+      "merchant": "UBER   *TRIP",
+      "category": "Ground Transportation",
+      "amount": 46.1,
+      "timestamp": "2026-11-03T05:45:00-08:00",
+      "lat": 37.7599,
+      "lng": -122.4148,
+      "status": "pending",
+      "label": "work",
+      "note": "home to SFO for Chicago business trip"
+    },
+    {
+      "id": "c056",
+      "employeeId": "e2",
+      "merchant": "UBER   *TRIP",
+      "category": "Ground Transportation",
+      "amount": 53.7,
+      "timestamp": "2026-11-03T13:20:00-06:00",
+      "lat": 41.9742,
+      "lng": -87.9073,
+      "status": "pending",
+      "label": "work",
+      "note": "O'Hare to downtown hotel on business trip"
+    },
+    {
+      "id": "c057",
+      "employeeId": "e2",
+      "merchant": "HILTON GARDEN INN",
+      "category": "Lodging",
+      "amount": 612.44,
+      "timestamp": "2026-11-05T07:45:00-06:00",
+      "lat": 41.8902,
+      "lng": -87.6283,
+      "status": "pending",
+      "label": "work",
+      "note": "2-night Chicago hotel during client QBR; receipt"
+    },
+    {
+      "id": "c058",
+      "employeeId": "e2",
+      "merchant": "GIBSONS BAR & STEAKHOU",
+      "category": "Restaurants",
+      "amount": 388.2,
+      "timestamp": "2026-11-04T21:33:00-06:00",
+      "lat": 41.9008,
+      "lng": -87.6283,
+      "status": "pending",
+      "label": "work",
+      "note": "client dinner with Midway execs on calendar at this restaurant; receipt"
+    },
+    {
+      "id": "c059",
+      "employeeId": "e2",
+      "merchant": "SQ *WICKER PARK VINTAGE",
+      "category": "Merchandise",
+      "amount": 76,
+      "timestamp": "2026-11-04T17:20:00-06:00",
+      "lat": 41.9088,
+      "lng": -87.6796,
+      "status": "pending",
+      "label": "personal",
+      "note": "vintage clothing shopping between QBR and dinner on trip"
+    },
+    {
+      "id": "c060",
+      "employeeId": "e2",
+      "merchant": "GARRETT POPCORN SHOPS",
+      "category": "Candy & Confectionery",
+      "amount": 42,
+      "timestamp": "2026-11-05T14:40:00-06:00",
+      "lat": 41.8841,
+      "lng": -87.6277,
+      "status": "pending",
+      "label": "personal",
+      "note": "popcorn tins to bring home, souvenir"
+    },
+    {
+      "id": "c061",
+      "employeeId": "e2",
+      "merchant": "DD *DOORDASH PORTILLOS",
+      "category": "Fast Food",
+      "amount": 24.35,
+      "timestamp": "2026-11-03T22:50:00-06:00",
+      "lat": 41.8902,
+      "lng": -87.6283,
+      "status": "pending",
+      "label": "work",
+      "note": "late dinner delivered to Chicago hotel on travel day; DoorDash is usually N at home"
+    },
+    {
+      "id": "c062",
+      "employeeId": "e2",
+      "merchant": "NETFLIX.COM",
+      "category": "Digital Goods",
+      "amount": 15.49,
+      "timestamp": "2026-11-04T03:00:00-08:00",
+      "lat": 37.7599,
+      "lng": -122.4148,
+      "status": "pending",
+      "label": "personal",
+      "note": "personal streaming renewal that billed during the Chicago trip"
+    },
+    {
+      "id": "c063",
+      "employeeId": "e2",
+      "merchant": "UBER   *TRIP",
+      "category": "Ground Transportation",
+      "amount": 49.8,
+      "timestamp": "2026-11-05T14:30:00-06:00",
+      "lat": 41.8858,
+      "lng": -87.6316,
+      "status": "pending",
+      "label": "work",
+      "note": "client office to O'Hare after working session"
+    },
+    {
+      "id": "c064",
+      "employeeId": "e2",
+      "merchant": "SQ *PHILZ COFFEE FRONT",
+      "category": "Restaurants",
+      "amount": 6.25,
+      "timestamp": "2026-11-09T09:20:00-08:00",
+      "lat": 37.7905,
+      "lng": -122.3979,
+      "status": "pending",
+      "label": "personal",
+      "note": "single drink, no meeting; prior Y answers were team rounds"
+    },
+    {
+      "id": "c065",
+      "employeeId": "e2",
+      "merchant": "GITHUB INC",
+      "category": "Software",
+      "amount": 84,
+      "timestamp": "2026-11-03T06:00:00-08:00",
+      "lat": 37.7599,
+      "lng": -122.4148,
+      "status": "pending",
+      "label": "work",
+      "note": "GitHub team seats monthly"
+    },
+    {
+      "id": "c066",
+      "employeeId": "e2",
+      "merchant": "SHELL OIL 57444211",
+      "category": "Gas Stations",
+      "amount": 61.3,
+      "timestamp": "2026-11-12T15:20:00-08:00",
+      "lat": 37.4419,
+      "lng": -122.143,
+      "status": "pending",
+      "label": "work",
+      "note": "gas in Palo Alto right after client onsite on calendar; drove for work"
+    },
+    {
+      "id": "c067",
+      "employeeId": "e2",
+      "merchant": "SQ *TAQUERIA LOS GALLOS",
+      "category": "Restaurants",
+      "amount": 13.5,
+      "timestamp": "2026-11-14T13:10:00-08:00",
+      "lat": 37.7524,
+      "lng": -122.4183,
+      "status": "pending",
+      "label": "personal",
+      "note": "Saturday lunch near home"
+    },
+    {
+      "id": "c068",
+      "employeeId": "e2",
+      "merchant": "TRADER JOE S #236",
+      "category": "Grocery Stores",
+      "amount": 63.18,
+      "timestamp": "2026-11-15T11:25:00-08:00",
+      "lat": 37.7704,
+      "lng": -122.4087,
+      "status": "pending",
+      "label": "personal",
+      "note": "weekend groceries"
+    },
+    {
+      "id": "c069",
+      "employeeId": "e2",
+      "merchant": "AMZN Mktp US*4F8WX1MZ2",
+      "category": "Merchandise",
+      "amount": 249,
+      "timestamp": "2026-11-10T14:05:00-08:00",
+      "lat": 37.7599,
+      "lng": -122.4148,
+      "status": "pending",
+      "label": "personal",
+      "note": "gaming headset to home address, no receipt or approval"
+    },
+    {
+      "id": "c070",
+      "employeeId": "e2",
+      "merchant": "AMZN Mktp US*1Q7ZP3HN0",
+      "category": "Merchandise",
+      "amount": 34.99,
+      "timestamp": "2026-11-16T19:30:00-08:00",
+      "lat": 37.7599,
+      "lng": -122.4148,
+      "status": "pending",
+      "label": "personal",
+      "note": "cat food order"
+    },
+    {
+      "id": "c071",
+      "employeeId": "e2",
+      "merchant": "TST* SAISON",
+      "category": "Restaurants",
+      "amount": 642,
+      "timestamp": "2026-11-18T22:05:00-08:00",
+      "lat": 37.7795,
+      "lng": -122.3933,
+      "status": "pending",
+      "label": "personal",
+      "note": "pricey weekday dinner near office but no calendar event or receipt; anniversary"
+    },
+    {
+      "id": "c072",
+      "employeeId": "e2",
+      "merchant": "SQ *THE PARLOR SOMA",
+      "category": "Bars & Taverns",
+      "amount": 318.4,
+      "timestamp": "2026-11-19T19:31:00-08:00",
+      "lat": 37.7853,
+      "lng": -122.397,
+      "status": "pending",
+      "label": "work",
+      "note": "team happy hour on calendar at this bar; receipt"
+    },
+    {
+      "id": "c073",
+      "employeeId": "e2",
+      "merchant": "AWS EMEA",
+      "category": "Software",
+      "amount": 298.1,
+      "timestamp": "2026-11-02T05:00:00-08:00",
+      "lat": 37.7599,
+      "lng": -122.4148,
+      "status": "pending",
+      "label": "work",
+      "note": "cloud infrastructure bill, AWS always answered Y"
+    },
+    {
+      "id": "c074",
+      "employeeId": "e3",
+      "merchant": "SQ *JOE COFFEE COMPANY",
+      "category": "Restaurants",
+      "amount": 26.4,
+      "timestamp": "2026-10-06T09:15:00-04:00",
+      "lat": 40.7476,
+      "lng": -73.99,
+      "status": "pending",
+      "label": "work",
+      "note": "team coffee at standup on calendar; merchant always Y"
+    },
+    {
+      "id": "c075",
+      "employeeId": "e3",
+      "merchant": "ZOOM.US 888-799-9666",
+      "category": "Software",
+      "amount": 15.99,
+      "timestamp": "2026-11-04T08:00:00-05:00",
+      "lat": 40.671,
+      "lng": -73.9814,
+      "status": "pending",
+      "label": "work",
+      "note": "Zoom Pro for client calls, always Y"
+    },
+    {
+      "id": "c076",
+      "employeeId": "e3",
+      "merchant": "SEAMLESS*SWEETGREEN",
+      "category": "Fast Food",
+      "amount": 16.2,
+      "timestamp": "2026-10-07T12:30:00-04:00",
+      "lat": 40.7484,
+      "lng": -73.9857,
+      "status": "pending",
+      "label": "personal",
+      "note": "solo lunch delivered to office, no meeting; Seamless answered N before"
+    },
+    {
+      "id": "c077",
+      "employeeId": "e3",
+      "merchant": "DUANE READE #14336",
+      "category": "Drug Stores",
+      "amount": 23.45,
+      "timestamp": "2026-10-08T13:10:00-04:00",
+      "lat": 40.7497,
+      "lng": -73.9878,
+      "status": "pending",
+      "label": "personal",
+      "note": "toiletries near office on weekday; prior answers N"
+    },
+    {
+      "id": "c078",
+      "employeeId": "e3",
+      "merchant": "MTA*NYCT PAYGO",
+      "category": "Ground Transportation",
+      "amount": 2.9,
+      "timestamp": "2026-10-09T08:20:00-04:00",
+      "lat": 40.6754,
+      "lng": -73.9802,
+      "status": "pending",
+      "label": "personal",
+      "note": "daily subway commute from home"
+    },
+    {
+      "id": "c079",
+      "employeeId": "e3",
+      "merchant": "LE BERNARDIN",
+      "category": "Restaurants",
+      "amount": 498.75,
+      "timestamp": "2026-10-09T14:18:00-04:00",
+      "lat": 40.7615,
+      "lng": -73.9818,
+      "status": "pending",
+      "label": "work",
+      "note": "client lunch with Harbor Mutual on calendar here; receipt"
+    },
+    {
+      "id": "c080",
+      "employeeId": "e3",
+      "merchant": "SQ *NONNA ROSA SLICE",
+      "category": "Fast Food",
+      "amount": 9.5,
+      "timestamp": "2026-10-10T14:00:00-04:00",
+      "lat": 40.6722,
+      "lng": -73.9834,
+      "status": "pending",
+      "label": "personal",
+      "note": "Saturday pizza slice in Park Slope"
+    },
+    {
+      "id": "c081",
+      "employeeId": "e3",
+      "merchant": "CON ED OF NY",
+      "category": "Utilities",
+      "amount": 112.3,
+      "timestamp": "2026-10-15T07:00:00-04:00",
+      "lat": 40.671,
+      "lng": -73.9814,
+      "status": "pending",
+      "label": "personal",
+      "note": "home electricity bill"
+    },
+    {
+      "id": "c082",
+      "employeeId": "e3",
+      "merchant": "DELTA AIR 0062312345678",
+      "category": "Airlines",
+      "amount": 487.6,
+      "timestamp": "2026-10-14T11:02:00-04:00",
+      "lat": 40.671,
+      "lng": -73.9814,
+      "status": "pending",
+      "label": "work",
+      "note": "LGA-AUS roundtrip for Lonestar Energy workshop; receipt"
+    },
+    {
+      "id": "c083",
+      "employeeId": "e3",
+      "merchant": "UBER   *TRIP",
+      "category": "Ground Transportation",
+      "amount": 58.2,
+      "timestamp": "2026-10-27T05:50:00-04:00",
+      "lat": 40.671,
+      "lng": -73.9814,
+      "status": "pending",
+      "label": "work",
+      "note": "home to LaGuardia for Austin trip"
+    },
+    {
+      "id": "c084",
+      "employeeId": "e3",
+      "merchant": "UBER   *TRIP",
+      "category": "Ground Transportation",
+      "amount": 31.6,
+      "timestamp": "2026-10-27T11:40:00-05:00",
+      "lat": 30.1975,
+      "lng": -97.6664,
+      "status": "pending",
+      "label": "work",
+      "note": "Austin airport to downtown before client workshop"
+    },
+    {
+      "id": "c085",
+      "employeeId": "e3",
+      "merchant": "HOTEL VAN ZANDT",
+      "category": "Lodging",
+      "amount": 828.9,
+      "timestamp": "2026-10-29T08:00:00-05:00",
+      "lat": 30.2599,
+      "lng": -97.7389,
+      "status": "pending",
+      "label": "work",
+      "note": "2-night hotel during Austin client workshop; receipt"
+    },
+    {
+      "id": "c086",
+      "employeeId": "e3",
+      "merchant": "FRANKLIN BARBECUE",
+      "category": "Restaurants",
+      "amount": 186.5,
+      "timestamp": "2026-10-28T11:45:00-05:00",
+      "lat": 30.2701,
+      "lng": -97.7313,
+      "status": "pending",
+      "label": "work",
+      "note": "lunch with Lonestar team on calendar here; receipt"
+    },
+    {
+      "id": "c087",
+      "employeeId": "e3",
+      "merchant": "SQ *VERACRUZ ALL NATURAL",
+      "category": "Restaurants",
+      "amount": 12.75,
+      "timestamp": "2026-10-28T08:05:00-05:00",
+      "lat": 30.2589,
+      "lng": -97.7365,
+      "status": "pending",
+      "label": "work",
+      "note": "breakfast tacos on Austin business trip"
+    },
+    {
+      "id": "c088",
+      "employeeId": "e3",
+      "merchant": "TST* RAINEY ST TIKI BAR",
+      "category": "Bars & Taverns",
+      "amount": 74,
+      "timestamp": "2026-10-28T23:30:00-05:00",
+      "lat": 30.258,
+      "lng": -97.738,
+      "status": "pending",
+      "label": "personal",
+      "note": "late-night solo drinks on trip, not a meal or client event"
+    },
+    {
+      "id": "c089",
+      "employeeId": "e3",
+      "merchant": "ALLENS BOOTS",
+      "category": "Merchandise",
+      "amount": 289,
+      "timestamp": "2026-10-28T17:30:00-05:00",
+      "lat": 30.2491,
+      "lng": -97.7495,
+      "status": "pending",
+      "label": "personal",
+      "note": "cowboy boots souvenir on Austin trip; has receipt but personal"
+    },
+    {
+      "id": "c090",
+      "employeeId": "e3",
+      "merchant": "UBER   *TRIP",
+      "category": "Ground Transportation",
+      "amount": 34.1,
+      "timestamp": "2026-10-29T12:45:00-05:00",
+      "lat": 30.2672,
+      "lng": -97.7431,
+      "status": "pending",
+      "label": "work",
+      "note": "client office to Austin airport after wrap-up"
+    },
+    {
+      "id": "c091",
+      "employeeId": "e3",
+      "merchant": "WHATABURGER 1023",
+      "category": "Fast Food",
+      "amount": 11.84,
+      "timestamp": "2026-10-27T22:45:00-05:00",
+      "lat": 30.262,
+      "lng": -97.739,
+      "status": "pending",
+      "label": "work",
+      "note": "late dinner after day-1 workshop on business trip"
+    },
+    {
+      "id": "c092",
+      "employeeId": "e3",
+      "merchant": "SQ *JOE COFFEE COMPANY",
+      "category": "Restaurants",
+      "amount": 5.25,
+      "timestamp": "2026-11-03T09:10:00-05:00",
+      "lat": 40.7476,
+      "lng": -73.99,
+      "status": "pending",
+      "label": "personal",
+      "note": "single latte, no meeting; prior Y answers were team coffee"
+    },
+    {
+      "id": "c093",
+      "employeeId": "e3",
+      "merchant": "APPLE.COM/BILL",
+      "category": "Digital Goods",
+      "amount": 2.99,
+      "timestamp": "2026-11-04T01:30:00-05:00",
+      "lat": 40.671,
+      "lng": -73.9814,
+      "status": "pending",
+      "label": "personal",
+      "note": "personal iCloud storage"
+    },
+    {
+      "id": "c094",
+      "employeeId": "e3",
+      "merchant": "STAPLES 00123",
+      "category": "Office Supply Stores",
+      "amount": 47.62,
+      "timestamp": "2026-11-05T12:15:00-05:00",
+      "lat": 40.7505,
+      "lng": -73.9934,
+      "status": "pending",
+      "label": "work",
+      "note": "notebooks and printer paper for office; receipt"
+    },
+    {
+      "id": "c095",
+      "employeeId": "e3",
+      "merchant": "UBER   *TRIP",
+      "category": "Ground Transportation",
+      "amount": 27.4,
+      "timestamp": "2026-11-07T01:20:00-05:00",
+      "lat": 40.7209,
+      "lng": -73.9881,
+      "status": "pending",
+      "label": "personal",
+      "note": "Saturday 1am ride home from Lower East Side"
+    },
+    {
+      "id": "c096",
+      "employeeId": "e3",
+      "merchant": "SEAMLESS*SWEETGREEN",
+      "category": "Fast Food",
+      "amount": 18.4,
+      "timestamp": "2026-11-10T19:45:00-05:00",
+      "lat": 40.7484,
+      "lng": -73.9857,
+      "status": "pending",
+      "label": "work",
+      "note": "dinner at office during release night on calendar; Seamless usually N"
+    },
+    {
+      "id": "c097",
+      "employeeId": "e3",
+      "merchant": "EQUINOX #142",
+      "category": "Health Clubs",
+      "amount": 260,
+      "timestamp": "2026-11-01T06:00:00-05:00",
+      "lat": 40.671,
+      "lng": -73.9814,
+      "status": "pending",
+      "label": "personal",
+      "note": "gym membership"
+    },
+    {
+      "id": "c098",
+      "employeeId": "e3",
+      "merchant": "SQ *KISMET BAGEL CO",
+      "category": "Restaurants",
+      "amount": 64.3,
+      "timestamp": "2026-11-12T08:45:00-05:00",
+      "lat": 40.7462,
+      "lng": -73.9846,
+      "status": "pending",
+      "label": "work",
+      "note": "bagels for sprint kickoff breakfast on calendar; receipt"
+    },
+    {
+      "id": "c099",
+      "employeeId": "e3",
+      "merchant": "LINKEDIN PRE 7712345",
+      "category": "Digital Goods",
+      "amount": 39.99,
+      "timestamp": "2026-11-13T10:00:00-05:00",
+      "lat": 40.671,
+      "lng": -73.9814,
+      "status": "pending",
+      "label": "personal",
+      "note": "LinkedIn Premium Career plan, personal job-search tier"
+    },
+    {
+      "id": "c100",
+      "employeeId": "e3",
+      "merchant": "AMZN Mktp US*6T2KQ9WB3",
+      "category": "Merchandise",
+      "amount": 52.18,
+      "timestamp": "2026-11-16T20:10:00-05:00",
+      "lat": 40.671,
+      "lng": -73.9814,
+      "status": "pending",
+      "label": "personal",
+      "note": "board game to home address, evening order, no receipt"
+    }
+  ]
+}
