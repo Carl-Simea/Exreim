@@ -62,7 +62,13 @@ export default function Checkout() {
 
   async function pay() {
     setTouched(true);
-    if (!phoneValid || status.kind === "paying") return;
+    if (!phoneValid) {
+      const el = document.getElementById("phone");
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      el?.focus({ preventScroll: true });
+      return;
+    }
+    if (status.kind === "paying") return;
     setStatus({ kind: "paying" });
     localStorage.setItem("checkout_phone", digits(phone));
 
@@ -131,7 +137,7 @@ export default function Checkout() {
               showPhoneError ? "border-red-500 focus-within:ring-red-500/10" : "border-zinc-300 focus-within:border-zinc-900 focus-within:ring-zinc-900/5"
             }`}
           >
-            <span className="select-none pr-2 text-[16px] text-zinc-500">🇺🇸 +1</span>
+            <span className="flex shrink-0 select-none items-center gap-1 whitespace-nowrap border-r border-zinc-200 pr-2.5 mr-2.5 text-[16px] text-zinc-600"><span aria-hidden>🇺🇸</span>+1</span>
             <input
               id="phone"
               type="tel"
