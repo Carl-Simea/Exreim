@@ -6,6 +6,7 @@
 //        -> $0 approved: rejected + "not covered" text (ledger row, no money)
 //        -> payout(approvedAmount) -> paid / needs manager / failed texts
 import type { LineItem, PolicyResult, PolicyTx } from "@/lib/policy/types";
+import type { ReceiptResult } from "@/lib/policy/receipt";
 import type { Employee, Transaction } from "@/lib/types";
 import { sendSms } from "@/lib/notify/sms";
 import { texts } from "@/lib/notify/messages";
@@ -14,6 +15,17 @@ import { event, isDuplicateKey, ledger, newPayoutId, type PolicySnapshot } from 
 import { payout, type PayoutResult } from "./index";
 import { handlePayoutResult } from "./outcomes";
 import { mark } from "./timing";
+import { demoReceipt, isDemo } from "./demo";
+
+async function readReceipt(mediaUrl: string): Promise<ReceiptResult> {
+  try {
+    const media = await deps.fetchMedia(mediaUrl);
+    if (!media.mimeType.startsWith("image/")) throw new Error(`not an image: ${media.mimeType}`);
+    return await deps.parseReceipt(media.data, media.mimeType);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
 
 /** used when the active policy doesn't set receiptRequiredOver */
 export const RECEIPT_OVER = 75;
@@ -152,14 +164,10 @@ export async function handleReceiptImage(employee: Emp, mediaUrl: string): Promi
     return { outcome: "no_receipt_needed" };
   }
 
-  let parsed;
-  try {
-    const media = await deps.fetchMedia(mediaUrl);
-    if (!media.mimeType.startsWith("image/")) throw new Error(`not an image: ${media.mimeType}`);
-    parsed = await deps.parseReceipt(media.data, media.mimeType);
-  } catch (e) {
-    parsed = { ok: false as const, error: e instanceof Error ? e.message : String(e) };
-  }
+  const parsed = isDemo()
+    ? // no download, no vision call: the receipt matches the charge so the demo can't stall
+      { ok: true as const, receipt: demoReceipt(tx), source: "mock" as const, warnings: ["DEMO_MODE: sample receipt matching the charge"] }
+    : await readReceipt(mediaUrl);
   if (!parsed.ok) {
     await release();
     await sendSms(employee.phone, texts.unreadableReceipt());

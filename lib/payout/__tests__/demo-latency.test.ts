@@ -9,6 +9,8 @@ import { setStripeClient } from "../stripe";
 import { payout } from "../index";
 import { exportToMonk, setMonkFetch, type MonkRecord } from "@/lib/sponsors/monk";
 import { summarize, type Timing } from "../timing";
+import { demoReceipt } from "../demo";
+import { setDeps } from "../deps";
 import { setup, MAYA, twilioRequest, jsonRequest, type Harness } from "./harness";
 
 let h: Harness;
@@ -127,4 +129,26 @@ test("every stage is marked through the real routes, and /api/latency reports it
   assert.equal(report.budgetMs, 5000);
   assert.equal(report.recent[0].path, "reply");
   assert.ok(report.recent[0].humanMs >= 0);
+});
+
+test("DEMO_MODE: a receipt photo is never downloaded or sent to vision, and the stand-in matches the charge", async () => {
+  process.env.DEMO_MODE = "true";
+  let fetched = 0;
+  let parsed = 0;
+  setDeps({
+    fetchMedia: async () => { fetched++; throw new Error("network"); },
+    parseReceipt: async () => { parsed++; return { ok: false, error: "vision down" }; },
+  });
+  await h.addTx({ merchant: "Keens Steakhouse", category: "restaurant", amount: 86.37 });
+  await h.db.collection("transactions").updateOne({ merchant: "Keens Steakhouse" }, { $set: { status: "unsure" } });
+  await sms(twilioRequest({ From: MAYA.phone, Body: "Y" }));
+  assert.match(h.lastTextTo(MAYA.phone)!, /Snap a photo/);
+  await sms(twilioRequest({ From: MAYA.phone, Body: "", NumMedia: "1", MediaUrl0: "https://api.twilio.com/media/ME1", MediaContentType0: "image/jpeg" }));
+  assert.equal(fetched + parsed, 0);
+  const row = h.payouts()[0];
+  assert.equal(row.policy?.receipt, true);
+  assert.ok(Math.abs((row.policy?.requestedAmount ?? 0) - 86.37) < 0.001);
+
+  const r = demoReceipt({ merchant: "Keens", category: "restaurant", amount: 86.37 });
+  assert.equal(Math.round(r.items.reduce((s, i) => s + i.price, 0) * 100), 8637);
 });
