@@ -96,7 +96,9 @@ function categoryScore(text: string): number | null {
 
 export function merchantTypeSignal(tx: Transaction): SignalResult {
   // trust the category first, only fall back to merchant name keywords
-  const v = categoryScore(tx.category.toLowerCase()) ?? categoryScore(tx.merchant.toLowerCase());
+  // "office_supplies" -> "office supplies" so \b word boundaries match snake_case categories
+  const norm = (x: string) => x.toLowerCase().replace(/[_-]+/g, " ");
+  const v = categoryScore(norm(tx.category)) ?? categoryScore(norm(tx.merchant));
   if (v == null) return { key: "merchantType", value: 0.3, weight: WEIGHTS.merchantType };
   return {
     key: "merchantType",

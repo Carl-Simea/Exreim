@@ -8,6 +8,7 @@ import type {
   Feedback,
   Transaction,
 } from "./types";
+import type { PayoutDoc } from "./payout";
 
 const DEFAULT_DB = "reimburse";
 
@@ -48,6 +49,7 @@ export async function collections() {
     calendar: db.collection<CalendarEvent>("calendar"),
     receipts: db.collection<EmailReceipt>("receipts"),
     messages: db.collection<SmsLog>("messages"),
+    payouts: db.collection<PayoutDoc>("payouts"),
   };
 }
 

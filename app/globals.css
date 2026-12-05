@@ -5,7 +5,25 @@
   --font-mono: var(--font-geist-mono);
 }
 
+:root {
+  color-scheme: dark;
+}
+
 body {
-  background: #020617;
-  color: #e2e8f0;
+  background: #08090a;
+  color: #e4e4e7;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "ss01", "cv11";
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(60rem 30rem at 50% -10rem, rgba(52, 211, 153, 0.06), transparent 70%);
+}
+
+::selection {
+  background: rgba(52, 211, 153, 0.3);
 }
