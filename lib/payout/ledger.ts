@@ -49,6 +49,8 @@ export type LedgerRow = {
   history: LedgerEvent[];
   /** finance-ops export (Monk) */
   monk?: { status: "exported" | "mocked" | "failed"; recordId?: string; error?: string; at: string };
+  /** client rebill raised for this payout (Monk AR) */
+  rebill?: { invoiceNumber: string; clientName: string; amount: number; status: "created" | "mocked" | "failed" };
 };
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
