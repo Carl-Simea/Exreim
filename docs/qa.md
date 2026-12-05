@@ -1,4 +1,28 @@
-# QA pass: live Vercel deploy
+# QA pass: four demo stores (live)
+
+**URL:** https://exreim.vercel.app · **Build:** main `9654912` · **Run:** 2026-12-05 ~19:55 UTC · iPhone 13 viewport,
+new random phone each purchase. Script: `stores.cjs` (integrator's scratchpad).
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Pays with personal card, never "company card" | ✅ | "Visa •••• 4242 · Your personal card" on every store, no "company card" on any page |
+| 2 | Phone required, clear error, leading 1 dropped | ✅ | empty → "Enter your mobile number…", order not placed; typing `15551234567` → `(555) 123-4567` |
+| 2b | Confirmation shows the number texted | ✅ | "Texted +1 (555) …" on every confirmation |
+| 3 | Corner Pharmacy → unsure → on-screen **Y** → "Paid back $33.66 ✓" | ✅ | flipped 476ms after tap |
+| 3b | Corner Pharmacy → on-screen **N** → "Marked personal" | ✅ | 261ms after tap |
+| 3c | Reply from WhatsApp → screen updates on its own | ✅* | live run on `dbec085`: paid 189ms after the webhook. Now 403 for unsigned posts (TWILIO_TOKEN set), so a real phone is the only way to test it |
+| 3d | Reply from SMS → screen updates on its own | ✅* | same: 927ms on `dbec085`, unsigned posts now 403 |
+| 4 | Paperline → auto-approved | ✅ | "Paid back $51.69 ✓", no Y/N |
+| 4b | Bayside Grill → partial, beers excluded | ✅ | "Paid back $67.86 ✓", "2× Draft IPA beer: alcohol is never reimbursed −$21.06" |
+| 4c | Night Owl Bar → blocked with reason | ✅ | "Not reimbursed", "alcohol is never reimbursed" per cocktail |
+| 5 | /demo hub: 4 QRs → live store URLs, feed, stopwatch, counter | ✅ | QRs → `exreim.vercel.app/checkout/{corner-pharmacy,paperline,bayside-grill,night-owl}`; counter 57→58 on a buy, same number as the dashboard; stopwatch ticks then stops at 00:03.02 |
+| 6 | WhatsApp toggle only when env is set | ✅ | hidden with no env (earlier run), shown now that `TWILIO_WHATSAPP_FROM`/`TWILIO_SANDBOX_CODE` are set |
+| 7 | Every page on a phone, no CVS | ✅ | 14 pages incl. all 4 stores, /demo, /phone: 200, no sideways scroll, no CVS/Carbone |
+| 8 | No console errors | ✅ | only the test's own unsigned webhook posts (403, expected) |
+
+\* verified on live before signature checking was switched on; same handler code now.
+
+# Earlier QA pass: live Vercel deploy
 
 **URL:** https://exreim.vercel.app · **Build:** main `c939b2e` · **Run:** 2026-12-05 18:50 UTC
 **How:** a headless Chromium script drove the live site end to end (desktop 1440px and iPhone 13), with new
