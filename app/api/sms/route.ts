@@ -1,5 +1,6 @@
 import twilio from "twilio";
 import { handleReply } from "@/lib/notify/reply";
+import { appUrl } from "@/lib/env";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,8 +14,7 @@ const twiml = () =>
 // so prefer PUBLIC_BASE_URL, then forwarded headers.
 function publicUrl(req: Request): string {
   const u = new URL(req.url);
-  const base = process.env.PUBLIC_BASE_URL;
-  if (base) return base.replace(/\/$/, "") + u.pathname + u.search;
+  if (process.env.NEXT_PUBLIC_APP_URL || process.env.PUBLIC_BASE_URL) return appUrl() + u.pathname + u.search;
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? u.host;
   const proto = req.headers.get("x-forwarded-proto") ?? u.protocol.replace(":", "");
   return `${proto}://${host}${u.pathname}${u.search}`;

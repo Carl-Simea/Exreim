@@ -7,7 +7,9 @@
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "e2e": "tsx scripts/e2e.ts",
+    "test": "tsx --test lib/scoring/__tests__/*.test.ts"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
