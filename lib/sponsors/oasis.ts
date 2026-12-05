@@ -11,6 +11,7 @@
 // sha256 commitment, so an employee can later prove what was sealed without anyone else reading it.
 //
 // No OASIS_ROFL_URL: same flow, sealed locally with AES-256-GCM + HKDF (mode "mock", shown as such).
+import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { scoreTransaction } from "@/lib/scoring";
 import type { ScoringContext } from "@/lib/scoring/types";
@@ -81,6 +82,27 @@ export function sealLocally(tx: Transaction, s: Pick<ScoreLike, "score" | "reaso
   return seal(details, tx.employeeId, mockKey(tx.employeeId), { mode: "mock" });
 }
 
+/**
+ * Scoring needs the employee's personal history too ("you've never expensed Lyft at 11pm").
+ * Mock mode: opens the sealed records with the local key, in memory, for one scoring call. ROFL mode:
+ * the app has no key, so it scores with the redacted rows (known limit, see rofl/README.md).
+ */
+export function unsealHistory<T extends Transaction>(employeeId: string, charges: T[], sealed: { transactionId: string; sealed?: Sealed }[]): T[] {
+  if (oasisMode() === "rofl" || !sealed.length) return charges;
+  const byTx = new Map(sealed.map((d) => [d.transactionId, d.sealed]));
+  const key = mockKey(employeeId);
+  return charges.map((t) => {
+    const s = byTx.get(t.id);
+    if (!s || s.attestation.mode !== "mock") return t;
+    try {
+      const d = open(s, employeeId, key);
+      return { ...t, merchant: d.merchant, category: d.category, lat: d.lat, lng: d.lng };
+    } catch {
+      return t;
+    }
+  });
+}
+
 /** What the company database keeps for a personal charge: amount + date, nothing that says where or what. */
 export function redactTransaction<T extends Transaction>(tx: T): T {
   return { ...tx, merchant: PRIVATE_MERCHANT, category: "personal", lat: 0, lng: 0 };
@@ -96,7 +118,7 @@ export async function openForEmployee(employeeId: string, sealed: Sealed): Promi
   if (parsed.attestation.mode === "rofl" && url) {
     const res = await fetch(`${url.replace(/\/$/, "")}/open`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-employee-token": employeeToken(employeeId) },
       body: JSON.stringify({ employeeId, sealed: parsed }),
       signal: AbortSignal.timeout(TIMEOUT_MS * 2),
     });
@@ -104,6 +126,12 @@ export async function openForEmployee(employeeId: string, sealed: Sealed): Promi
     return PrivateDetails.parse(await res.json());
   }
   return open(parsed, employeeId, mockKey(employeeId));
+}
+
+/** Demo shortcut (see rofl/README.md): production uses the employee's own session instead. */
+function employeeToken(employeeId: string): string {
+  const secret = process.env.OASIS_EMPLOYEE_TOKEN_SECRET;
+  return secret ? createHmac("sha256", secret).update(employeeId).digest("hex") : "";
 }
 
 export function attestationLabel(a: Attestation): string {

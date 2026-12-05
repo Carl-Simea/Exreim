@@ -37,3 +37,9 @@ Local run (2026-12-05): 4,859 charges, work precision 97.0%, unsure 12.6%, p50 1
   - e2e receipt loop now stubs the media download too
   - mounted C's LatencyPanel on the feed (server data + change stream instead of its 3s poll); `timings` added to the change stream and the demo reset
   - open for B: Jordan's $79 Amtrak at Penn Station, leaving for the Boston trip, scores personal ("Boston QBR 188 mi away"); departure charges at the home station should count toward the trip
+- 2026-12-05: agent A sponsor work
+  - MongoDB time-series: `charge_events` gets scored/paid points (charge route via `after()`, `markPaid`), backfilled on seed, 3-week activity chart on the feed
+  - Coder: `coder/main.tf` (full stack + governed scoring-agent mode), README section. Not `terraform validate`d here: running a downloaded terraform binary was blocked in this environment
+  - Oasis: personal charges stored redacted + sealed per employee (`lib/sponsors/oasis.ts`), ROFL enclave service in `rofl/`, lock UI in the employee view, e2e step 9. Charge route now inserts the tx row after scoring (C: so a personal charge never lands in the clear)
+  - docs/sponsors.md: overview table, A's sections (MongoDB live/time-series, Oasis, Coder), and drafts of Nimble + Archil for D to correct
+  - README rewritten: setup, scripts, env vars, Vercel, Coder
