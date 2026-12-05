@@ -7,7 +7,7 @@ import { lintPolicy, type PolicyWarning } from "@/lib/policy/lint";
 import { compileLocally } from "@/lib/policy/local-compile";
 import { PolicyRules } from "@/lib/policy/types";
 import { runBacktestInSandbox } from "@/lib/sponsors/archil";
-import { getCachedPerDiemRates } from "@/lib/sponsors/nimble";
+import { getCachedMarketPrices, getCachedPerDiemRates } from "@/lib/sponsors/nimble";
 import { loadBacktestData } from "./data";
 import { runView, sandboxJob, type BacktestView } from "./run";
 
@@ -40,8 +40,8 @@ export async function rerunBacktest(input: unknown): Promise<RerunResult> {
     compiled = { rules, warnings: lintPolicy(policyText, rules), source: rules === DEFAULT_RULES ? "fallback" : "local" };
   }
   const compileMs = Date.now() - t;
-  const [data, rates] = await Promise.all([loadBacktestData(), getCachedPerDiemRates()]);
-  return { view: runView(data, compiled.rules, rates.rates), ...compiled, compileMs };
+  const [data, rates, prices] = await Promise.all([loadBacktestData(), getCachedPerDiemRates(), getCachedMarketPrices()]);
+  return { view: runView(data, compiled.rules, rates.rates, prices), ...compiled, compileMs };
 }
 
 export type VerifyResult = {
@@ -58,9 +58,9 @@ export type VerifyResult = {
 /** Rerun the same backtest inside an Archil sandbox and check it matches what the page shows. */
 export async function verifyInSandbox(input: unknown): Promise<VerifyResult> {
   const rules = PolicyRules.parse(input);
-  const [data, rates] = await Promise.all([loadBacktestData(), getCachedPerDiemRates()]);
-  const local = runView(data, rules, rates.rates).summary;
-  const run = await runBacktestInSandbox(sandboxJob(data, rules, rates.rates));
+  const [data, rates, prices] = await Promise.all([loadBacktestData(), getCachedPerDiemRates(), getCachedMarketPrices()]);
+  const local = runView(data, rules, rates.rates, prices).summary;
+  const run = await runBacktestInSandbox(sandboxJob(data, rules, rates.rates, prices));
   const match = JSON.stringify(run.summary) === JSON.stringify(local);
   console.info(`[backtest] sandbox ${run.provider} ${match ? "matched" : "MISMATCH"} in ${run.ms}ms`);
   return {

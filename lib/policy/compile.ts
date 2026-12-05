@@ -25,7 +25,8 @@ Return ONLY JSON with exactly this shape:
                                       // Card categories look like: restaurant, coffee, hotel, rideshare, office_supplies, pharmacy, convenience.
         "limit": number | null,       // dollar cap, null if none given
         "limitType": "per_day" | "per_transaction" | "per_night",
-        "perDiem": "meals" | "lodging" | null   // "meals" for the food category, "lodging" for hotels, else null
+        "perDiem": "meals" | "lodging" | null,  // "meals" for the food category, "lodging" for hotels, else null
+        "market": "hotel" | "flight" | null     // "hotel" for hotels, "flight" for airfare, else null
       }
     ],
     "exclusions": [ { "label": string, "keywords": string[] } ],     // NEVER reimbursed, e.g. alcohol, tobacco, gift cards. 10-30 lowercase words seen on RECEIPT LINES.
@@ -36,7 +37,8 @@ Return ONLY JSON with exactly this shape:
     "weekend": "allow" | "flag" | "reject",
     "weekendOkOnTrips": boolean,
     "receiptRequiredOver": number | null,
-    "uncategorized": "reject" | "flag" | "allow"   // charges matching no category. Default "reject".
+    "uncategorized": "reject" | "flag" | "allow",  // charges matching no category. Default "reject".
+    "marketCheckPct": number | null       // "within 25% of market price" -> 25. null if the policy doesn't compare to market prices
   },
   "warnings": [ { "rule": string | null, "message": string } ]
 }

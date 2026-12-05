@@ -4,12 +4,13 @@
  *   evaluate(tx, lineItems, rules, ctx) -> PolicyResult
  *
  * Order: category -> weekend -> banned merchant -> line items (banned / personal)
- *        -> category cap (or city per diem) -> daily total -> trip total -> receipt check
+ *        -> category cap (or city per diem) -> daily total -> trip total -> market fairness -> receipt check
  */
 import { PARTIAL_DAY_RATE, PER_DIEM, cityAt } from "./cities";
 import type {
   CategoryRule,
   Excluded,
+  Fairness,
   ItemRule,
   LineItem,
   PolicyContext,
@@ -83,7 +84,8 @@ export function evaluate(
   const tripCity = ctx.tripCity ?? (onTrip ? city : null);
 
   const done = (status: PolicyStatus, category: string | null): PolicyResult =>
-    finish({ tx, amount, approved, excluded, flags, status, category, perDiemCity, needsReceipt: needsReceiptFlag });
+    finish({ tx, amount, approved, excluded, flags, status, category, perDiemCity, needsReceipt: needsReceiptFlag, fairness: fairnessOut });
+  let fairnessOut: Fairness | null = null;
   let needsReceiptFlag = false;
 
   const reject = (item: string, reason: string, kind: Excluded["kind"], category: string | null) => {
@@ -155,7 +157,19 @@ export function evaluate(
     applyCap(rules.tripTotal - (ctx.tripSpent ?? 0), `trip max ${money(rules.tripTotal)}`);
   }
 
-  // 8. receipts
+  // 8. market fairness (hotels, flights): code compares the paid unit price to the market price
+  let fairness: Fairness | null = null;
+  if (category?.market && ctx.market && ctx.market.kind === category.market && ctx.market.perUnit > 0) {
+    const units = Math.max(1, ctx.market.units);
+    const paidPerUnit = round(amount / units);
+    const pct = Math.round(((paidPerUnit - ctx.market.perUnit) / ctx.market.perUnit) * 100);
+    const high = rules.marketCheckPct != null && pct > rules.marketCheckPct;
+    fairness = { kind: ctx.market.kind, paidPerUnit, marketPerUnit: round(ctx.market.perUnit), pct, verdict: high ? "high" : "fair", source: ctx.market.source, label: ctx.market.label };
+    fairnessOut = fairness;
+    if (high) flags.push(`${pct}% above the ${ctx.market.label} market rate (${usd(ctx.market.perUnit)}${ctx.market.kind === "hotel" ? "/night" : ""})`);
+  }
+
+  // 9. receipts
   if (rules.receiptRequiredOver != null && amount > rules.receiptRequiredOver && items.length === 0 && !ctx.hasReceipt) {
     needsReceiptFlag = true;
     flags.push(`Receipt required over ${money(rules.receiptRequiredOver)}`);
@@ -222,6 +236,7 @@ function finish(a: {
   category: string | null;
   perDiemCity: PolicyResult["perDiemCity"];
   needsReceipt: boolean;
+  fairness: Fairness | null;
 }): PolicyResult {
   const approvedAmount = round(Math.max(0, a.approved));
   const allowed = a.status === "approved" || a.status === "partial";
@@ -257,6 +272,7 @@ function finish(a: {
     needsReceipt: a.needsReceipt,
     category: a.category,
     perDiemCity: a.perDiemCity,
+    fairness: a.fairness,
     reason,
     message,
   };

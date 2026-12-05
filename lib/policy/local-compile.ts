@@ -13,7 +13,9 @@ const CATS: CatDef[] = [
   { name: "lodging", perDiem: "lodging", trigger: /\b(hotels?|lodging|accommodations?|airbnbs?|stays?)\b/, defaultUnit: "per_night" },
   { name: "transport", perDiem: null, trigger: /\b(rides?|rideshares?|ubers?|lyfts?|taxis?|cabs?|transport(ation)?|parking)\b/, defaultUnit: "per_transaction" },
   { name: "supplies", perDiem: null, trigger: /\b(office supplies|supplies)\b/, defaultUnit: "per_transaction" },
+  { name: "airfare", perDiem: null, trigger: /\b(flights?|airfare|airlines?|plane tickets?)\b/, defaultUnit: "per_transaction" },
 ];
+const MARKET: Record<string, CategoryRule["market"]> = { lodging: "hotel", airfare: "flight" };
 
 const BANNED: { trigger: RegExp; label: string }[] = [
   { trigger: /\b(alcohol|booze|liquor|beer|wine|drinks)\b/, label: "alcohol" },
@@ -55,6 +57,7 @@ export function compileLocally(text: string): LocalCompile {
     weekendOkOnTrips: true,
     receiptRequiredOver: null,
     uncategorized: "reject",
+    marketCheckPct: null,
   };
 
   for (const clause of clauses) {
@@ -75,6 +78,12 @@ export function compileLocally(text: string): LocalCompile {
       rules.weekendOkOnTrips = /\b(unless|except)\b[^]*\b(trip|travel)/.test(clause) || !/\b(even|including)\b[^]*\b(trip|travel)/.test(clause);
       matched++;
       continue;
+    }
+
+    const mkt = clause.match(/\b(?:within|under|no more than)\s+(\d+)\s?%\s+(?:of|above|over)\s+(?:the\s+)?market/);
+    if (mkt) {
+      rules.marketCheckPct = parseFloat(mkt[1]);
+      matched++;
     }
 
     if (/\bper diem\b|\bgsa\b/.test(clause)) {
@@ -121,6 +130,7 @@ export function compileLocally(text: string): LocalCompile {
         limit: amount ?? prev?.limit ?? null,
         limitType: amount != null ? unitOf(clause, c.defaultUnit) : prev?.limitType ?? c.defaultUnit,
         perDiem: c.perDiem,
+        market: MARKET[c.name] ?? null,
       });
       if (amount != null) matched++;
     }

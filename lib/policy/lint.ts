@@ -37,7 +37,7 @@ export function lintPolicy(text: string, rules: PolicyRules): PolicyWarning[] {
   }
 
   for (const c of rules.categories) {
-    if (c.limit == null && !(rules.perDiem && c.perDiem)) {
+    if (c.limit == null && !(rules.perDiem && c.perDiem) && !(c.market && rules.marketCheckPct != null)) {
       out.push({ rule: c.name, message: `No limit for ${c.name}, so any amount gets approved.` });
     }
     if (c.keywords.length < 3) {

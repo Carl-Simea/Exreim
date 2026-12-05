@@ -6,7 +6,7 @@
  */
 import { readFileSync } from "node:fs";
 import { runLedger, summarize, type EmployeeInfo, type LedgerTx } from "../ledger";
-import type { LineItem, PerDiemRates, PolicyRules } from "../types";
+import type { LineItem, MarketPrice, PerDiemRates, PolicyRules } from "../types";
 
 export type SandboxJob = {
   rules: PolicyRules;
@@ -15,6 +15,8 @@ export type SandboxJob = {
   items: Record<string, LineItem[]>;
   include: string[] | null;
   perDiemRates?: PerDiemRates;
+  /** market prices by charge id (fairness check), resolved before the job is sent */
+  market?: Record<string, MarketPrice>;
 };
 
 const started = Date.now();
@@ -25,6 +27,7 @@ const rows = runLedger(job.charges, {
   employees: job.employees,
   perDiemRates: job.perDiemRates,
   itemsFor: (t) => job.items[t.id],
+  marketFor: (t) => job.market?.[t.id],
   include: include ? (t) => include.has(t.id) : undefined,
 });
 process.stdout.write(

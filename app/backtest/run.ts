@@ -2,9 +2,10 @@
  * Turns (data, rules) into what the backtest screen shows. Server-only, pure given its inputs.
  * Charges labelled personal are skipped: the scoring agent never sends them to policy.
  */
-import { runLedger, summarize, type BacktestSummary, type LedgerRow } from "@/lib/policy/ledger";
+import { runLedger, summarize, type BacktestSummary, type LedgerOptions, type LedgerRow, type LedgerTx } from "@/lib/policy/ledger";
+import { estimateMarket, marketKey, marketQuery } from "@/lib/policy/market";
 import type { SandboxJob } from "@/lib/policy/sandbox/runner";
-import type { Excluded, LineItem, PerDiemRates, PolicyRules, PolicyStatus } from "@/lib/policy/types";
+import type { Excluded, Fairness, LineItem, MarketPrice, PerDiemRates, PolicyRules, PolicyStatus } from "@/lib/policy/types";
 import type { BacktestData } from "./data";
 
 export type BacktestRow = {
@@ -23,7 +24,25 @@ export type BacktestRow = {
   onTrip: boolean;
   items: LineItem[] | null;
   label: "work" | "personal" | "unsure" | null;
+  fairness: Fairness | null;
 };
+
+/** live Nimble prices by marketKey (cached pulls); everything else uses the estimate model */
+export type MarketPrices = Record<string, MarketPrice>;
+
+/** hotels/flights → market price. Records what it handed out so the Archil sandbox gets the same numbers. */
+function marketResolver(rules: PolicyRules, prices: MarketPrices = {}) {
+  const used: Record<string, MarketPrice> = {};
+  const fn: NonNullable<LedgerOptions<LedgerTx>["marketFor"]> = (tx, items, ctx) => {
+    const q = marketQuery(tx, items, rules, ctx);
+    if (!q) return null;
+    const live = prices[marketKey(q)];
+    const price = live ? { ...live, units: q.kind === "hotel" ? q.nights : 1 } : estimateMarket(q);
+    used[tx.id] = price;
+    return price;
+  };
+  return { fn, used };
+}
 
 export type WeekBucket = { start: string; paid: number; trimmed: number; held: number };
 
@@ -52,16 +71,24 @@ export function includeFor(data: BacktestData): (id: string) => boolean {
   return (id) => data.labels[id] !== "personal";
 }
 
-export function runView(data: BacktestData, rules: PolicyRules, perDiemRates?: PerDiemRates): BacktestView {
-  const started = performance.now();
+function ledger(data: BacktestData, rules: PolicyRules, perDiemRates?: PerDiemRates, prices?: MarketPrices) {
   const include = includeFor(data);
+  const market = marketResolver(rules, prices);
   const rows = runLedger(data.charges, {
     rules,
     employees: Object.fromEntries(Object.entries(data.employees).map(([id, e]) => [id, e.info])),
     itemsFor: (t) => data.items[t.id],
     include: (t) => include(t.id),
     perDiemRates,
+    marketFor: market.fn,
   });
+  return { rows, market: market.used };
+}
+
+export function runView(data: BacktestData, rules: PolicyRules, perDiemRates?: PerDiemRates, prices?: MarketPrices): BacktestView {
+  const started = performance.now();
+  const include = includeFor(data);
+  const { rows } = ledger(data, rules, perDiemRates, prices);
   const summary = summarize(rows);
 
   const skippedTx = data.charges.filter((c) => !include(c.id));
@@ -81,6 +108,7 @@ export function runView(data: BacktestData, rules: PolicyRules, perDiemRates?: P
     onTrip: Boolean(r.ctx.onTrip),
     items: r.items ?? null,
     label: data.labels[r.tx.id] ?? null,
+    fairness: r.result.fairness,
   });
 
   const by = (s: PolicyStatus) => rows.filter((r) => r.result.status === s);
@@ -131,9 +159,11 @@ function weekly(rows: LedgerRow[]): WeekBucket[] {
   return [...buckets.values()].sort((a, b) => a.start.localeCompare(b.start)).map((b) => ({ ...b, paid: Math.round(b.paid), trimmed: Math.round(b.trimmed), held: Math.round(b.held) }));
 }
 
-export function sandboxJob(data: BacktestData, rules: PolicyRules, perDiemRates?: PerDiemRates): SandboxJob {
+export function sandboxJob(data: BacktestData, rules: PolicyRules, perDiemRates?: PerDiemRates, prices?: MarketPrices): SandboxJob {
   const include = includeFor(data);
+  const { market } = ledger(data, rules, perDiemRates, prices);
   return {
+    market,
     rules,
     charges: data.charges,
     employees: Object.fromEntries(Object.entries(data.employees).map(([id, e]) => [id, e.info])),

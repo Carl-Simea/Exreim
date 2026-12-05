@@ -208,6 +208,27 @@ export function sampleData(days = 60): SampleData {
     }
   }
 
+  // flights, booked ~12 days before each trip. Own rng so the rest of the sample doesn't shift.
+  const frand = mulberry32(31);
+  const AIRLINE: Record<OfficeKey, string> = { nyc: "Delta Air Lines", chicago: "United Airlines", sf: "Alaska Airlines" };
+  const CODE: Record<OfficeKey, string> = { nyc: "JFK", chicago: "ORD", sf: "SFO" };
+  const FARE: Record<string, number> = { "chicago-nyc": 289, "chicago-sf": 349, "nyc-sf": 449 };
+  let flightNo = 0;
+  for (const emp of PEOPLE) {
+    const trip = trips.get(emp.id);
+    if (!trip) continue;
+    const ago = trip.start + 12;
+    const markup = flightNo++ === 1 ? 1.48 + frand() * 0.2 : 0.88 + frand() * 0.22; // one last-minute pricey fare
+    const amount = r2(FARE[[emp.office, trip.to].sort().join("-")] * markup);
+    if (ago >= days) continue;
+    const home = OFFICES[emp.office];
+    const timestamp = zoned(dayAt(ago), 10, 15, home.tz);
+    if (Date.parse(timestamp) > Date.now()) continue;
+    const tx: SampleCharge = { id: `smp_${String(++seq).padStart(4, "0")}`, employeeId: emp.id, merchant: AIRLINE[emp.office], category: "airline", amount, timestamp, lat: home.lat, lng: home.lng, label: "work" };
+    charges.push(tx);
+    items[tx.id] = [{ name: `Round trip ${CODE[emp.office]} → ${CODE[trip.to]} · economy`, quantity: 1, price: amount }];
+  }
+
   charges.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   const data = { employees, charges, items };
   cached = { day: key, data };
