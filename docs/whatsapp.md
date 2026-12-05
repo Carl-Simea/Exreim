@@ -22,6 +22,16 @@ Same messages and the same Y/N logic as SMS, over WhatsApp.
 | Keys, `DEMO_MODE` on (Vercel default) | simulated, unless `DEMO_REAL_SMS=1` | **real** |
 | `DEMO_MOCK_TEXTS=1` | simulated | simulated |
 
+**Channel choice (lib/notify/sms.ts `channelFor`):** a phone that opted into WhatsApp gets WhatsApp. Any other
+phone also gets WhatsApp when WhatsApp can really send (`TWILIO_SID` + `TWILIO_TOKEN` + `TWILIO_WHATSAPP_FROM`)
+and SMS can't (DEMO_MODE without `DEMO_REAL_SMS`, or no `TWILIO_NUMBER`). So a configured Twilio never
+silently simulates. `SMS_MODE=sim` still keeps SMS on the /phone simulator. Every real send logs Twilio's SID;
+a refusal keeps Twilio's error code, visible on /demo next to the message.
+
+`TWILIO_WHATSAPP_FROM` must be the **sandbox** number from Twilio console → Messaging → Try it out → Send a
+WhatsApp message (usually +1 415 523 8886), not the account's trial SMS number. With the trial number Twilio
+refuses with 572002 ("add the 'to' number as a verified recipient").
+
 WhatsApp sends for real in DEMO_MODE because only phones that opted in and joined the sandbox get it.
 SMS stays simulated there so random numbers typed at checkout never get texted (trial accounts can only
 text verified numbers anyway). Set `DEMO_REAL_SMS=1` to text verified numbers in the demo.
