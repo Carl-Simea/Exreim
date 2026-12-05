@@ -3,6 +3,7 @@ import { collections, type SmsLog } from "./db";
 import { startOfTodayNY } from "./time";
 import { moneyFlow, type MoneyFlow } from "./payout/rebill";
 import { latencyReport, type LatencyReport } from "./payout/timing";
+import { activity, type ActivityBucket } from "./sponsors/mongodb-live";
 import type { Decision, Employee, Tier, Transaction, TransactionStatus } from "./types";
 
 export type FeedItem = {
@@ -53,6 +54,8 @@ export type DashboardData = {
   employee: EmployeeDetail | null;
   moneyFlow: MoneyFlow | null;
   latency: LatencyReport | null;
+  /** daily buckets off the charge_events time-series collection */
+  activity: ActivityBucket[];
   generatedAt: string;
 };
 
@@ -147,6 +150,7 @@ export async function getDashboardData(opts: { employeeId?: string; feedLimit?: 
     // agent C's money out vs rebilled-to-clients summary (Monk); never let it break the page
     moneyFlow: await moneyFlow({ sinceDays: 30, limit: 6 }).catch(() => null),
     latency: await latencyReport(8).catch(() => null),
+    activity: await activity(new Date(Date.now() - 21 * 86_400_000), "day").catch(() => []),
     generatedAt: new Date().toISOString(),
   };
 }

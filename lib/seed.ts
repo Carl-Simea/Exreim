@@ -22,6 +22,7 @@ import { scoreTransaction } from "./scoring";
 import { buildContext } from "./context";
 import { checkPolicy } from "./policy/check";
 import { DEFAULT_RULES } from "./policy/defaults";
+import { resetTimeSeries } from "./sponsors/mongodb-live";
 import { NY, CHI, zoned, todayNY } from "./time";
 
 export { NY, CHI, zoned, todayNY };
@@ -407,6 +408,16 @@ export async function seedDatabase(db: Db, now = new Date()) {
   await db.collection("receipts").insertMany(copy(data.receipts));
   await db.collection("decisions").insertMany(copy(data.decisions));
   if (data.feedback.length) await db.collection("feedback").insertMany(copy(data.feedback));
+  // time-series history: one "scored" point per charge, one "paid" point per payout
+  const txById = new Map(data.transactions.map((t) => [t.id, t]));
+  await resetTimeSeries(db, data.decisions.flatMap((d) => {
+    const t = txById.get(d.transactionId);
+    if (!t) return [];
+    const scored = { at: new Date(t.timestamp), meta: { kind: "scored" as const, employeeId: t.employeeId, tier: d.tier, category: t.category }, amount: t.amount };
+    return d.paidAt && d.amountPaid != null
+      ? [scored, { at: new Date(d.paidAt), meta: { kind: "paid" as const, employeeId: t.employeeId, category: t.category }, amount: d.amountPaid }]
+      : [scored];
+  }));
 
   await Promise.all([
     db.collection("transactions").createIndex({ id: 1 }, { unique: true }),
