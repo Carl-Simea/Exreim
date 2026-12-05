@@ -1,72 +1,192 @@
-// Shared "this is a work expense, pay it back" flow, used by /api/charge (auto work)
-// and /api/sms (employee replied Y).
-import { checkPolicy, matchCategory } from "@/lib/policy/check";
-import { getActiveRules } from "@/lib/policy/store";
-import { collections } from "@/lib/db";
-import type { Transaction } from "@/lib/types";
-import { sendPaidBack, sendSms, formatUsd } from "@/lib/notify/sms";
+// "This is a work expense, pay it back." Used by /api/charge (scored work) and /api/sms (Y, receipts).
+//
+//   start ──needs receipt?──yes──> text "snap a photo" ──MMS──> parseReceipt ──┐
+//     │                                                                       │
+//     no ─────────────────────────────────────────────────────────────────────┴─> checkPolicy
+//        -> $0 approved: rejected + "not covered" text (ledger row, no money)
+//        -> payout(approvedAmount) -> paid / needs manager / failed texts
+import { checkPolicy } from "@/lib/policy/check";
+import type { LineItem } from "@/lib/policy/types";
+import type { Employee, Transaction } from "@/lib/types";
+import { sendSms } from "@/lib/notify/sms";
+import { texts } from "@/lib/notify/messages";
+import { deps } from "./deps";
+import { event, isDuplicateKey, ledger, newPayoutId, paidInWindow, type PolicySnapshot } from "./ledger";
 import { payout, type PayoutResult } from "./index";
+import { handlePayoutResult } from "./outcomes";
 
-export type PolicyVerdict = { allowed: boolean; approvedAmount: number; reason?: string };
+export const RECEIPT_OVER = 75; // receipts required above this
 
-export type ReimburseResult =
-  | { outcome: "rejected"; reason?: string }
-  | { outcome: "paid" | "needs_approval"; payout: PayoutResult };
+// Places that sell both reimbursable and non-reimbursable things on one bill
+// (food + alcohol, office supplies + groceries...). These always need a receipt.
+export const MIXED_PURCHASE =
+  /\b(bars?|pubs?|tavern|brewery|brewing|taproom|restaurants?|dining|grill|bistro|steakhouse|diner|grocery|grocer|supermarket|market|target|walmart|costco|pharmacy|cvs|walgreens|convenience|liquor|wine)\b/i;
 
-/**
- * Run the active policy against a charge. Card charges carry no line items, so this applies
- * category caps (per_day caps count what this employee already got today in that category).
- * Anything with $0 left after policy is rejected; otherwise we pay the approved amount.
- */
-export async function runPolicy(tx: Transaction): Promise<PolicyVerdict> {
-  const rules = await getActiveRules();
-  const cat = matchCategory(tx, rules);
-  let spentTodayInCategory = 0;
-  if (cat?.limitType === "per_day") {
-    const { transactions, decisions } = await collections();
-    const dayStart = new Date(tx.timestamp);
-    dayStart.setUTCHours(0, 0, 0, 0);
-    const sameDay = await transactions
-      .find({ employeeId: tx.employeeId, id: { $ne: tx.id }, status: "paid", timestamp: { $gte: dayStart.toISOString(), $lte: tx.timestamp } })
-      .toArray();
-    const inCat = sameDay.filter((t) => matchCategory(t, rules)?.name === cat.name);
-    const paid = await decisions.find({ transactionId: { $in: inCat.map((t) => t.id) } }).toArray();
-    spentTodayInCategory = paid.reduce((s, d) => s + (d.amountPaid ?? 0), 0);
-  }
-  const r = checkPolicy({ ...tx, spentTodayInCategory }, [], rules);
-  return {
-    allowed: r.approvedAmount > 0,
-    approvedAmount: r.approvedAmount,
-    reason: r.excluded.length ? r.message : undefined,
-  };
+export type ReceiptRequest = {
+  transactionId: string;
+  employeeId: string;
+  phone: string;
+  why: "over_limit" | "mixed";
+  status: "waiting" | "processing" | "done";
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ReimburseOutcome =
+  | { outcome: "receipt_requested"; why: ReceiptRequest["why"] }
+  | { outcome: "rejected"; policy: PolicySnapshot }
+  | { outcome: "duplicate" }
+  | { outcome: PayoutResult["status"]; payout: PayoutResult; policy: PolicySnapshot };
+
+type Emp = Pick<Employee, "id" | "name" | "phone"> & { managerPhone?: string };
+
+export function receiptReason(tx: Pick<Transaction, "amount" | "merchant" | "category">): ReceiptRequest["why"] | null {
+  if (tx.amount > RECEIPT_OVER) return "over_limit";
+  if (MIXED_PURCHASE.test(`${tx.merchant} ${tx.category}`)) return "mixed";
+  return null;
 }
 
-/** Policy check -> payout -> update tx/decision -> text the employee. */
-export async function reimburse(tx: Transaction, phone: string): Promise<ReimburseResult> {
-  const { transactions, decisions } = await collections();
+async function receiptRequests() {
+  const col = (await deps.db()).collection<ReceiptRequest>("receipt_requests");
+  await col.createIndex({ transactionId: 1 }, { unique: true }).catch(() => null);
+  return col;
+}
 
-  const verdict = await runPolicy(tx);
-  if (!verdict.allowed) {
-    await transactions.updateOne({ id: tx.id }, { $set: { status: "rejected" } });
-    await sendSms(
-      phone,
-      `${formatUsd(tx.amount)} at ${tx.merchant} isn't covered by policy${verdict.reason ? `: ${verdict.reason}` : ""}.`,
-    );
-    return { outcome: "rejected", reason: verdict.reason };
+export async function waitingReceiptFor(employeeId: string) {
+  return (await receiptRequests()).findOne({ employeeId, status: "waiting" }, { sort: { createdAt: -1 } });
+}
+
+/** Entry point once we know it's work. Asks for a receipt when policy needs one, else settles now. */
+export async function startReimbursement(tx: Transaction, employee: Emp): Promise<ReimburseOutcome> {
+  const why = receiptReason(tx);
+  if (why) {
+    const now = deps.now().toISOString();
+    try {
+      await (await receiptRequests()).insertOne({
+        transactionId: tx.id,
+        employeeId: employee.id,
+        phone: employee.phone,
+        why,
+        status: "waiting",
+        createdAt: now,
+        updatedAt: now,
+      });
+    } catch (e) {
+      if (isDuplicateKey(e)) return { outcome: "duplicate" };
+      throw e;
+    }
+    await sendSms(employee.phone, texts.askReceipt(tx.amount, tx.merchant));
+    return { outcome: "receipt_requested", why };
+  }
+  return settle(tx, employee, [], false);
+}
+
+export type ReceiptOutcome =
+  | ReimburseOutcome
+  | { outcome: "no_receipt_needed" }
+  | { outcome: "unreadable"; error: string }
+  | { outcome: "mismatch"; receiptTotal: number };
+
+/** Employee texted a photo. Parse it with agent D's vision parser and settle with line items. */
+export async function handleReceiptImage(employee: Emp, mediaUrl: string): Promise<ReceiptOutcome> {
+  const reqs = await receiptRequests();
+  const waiting = await waitingReceiptFor(employee.id);
+  if (!waiting) {
+    await sendSms(employee.phone, texts.noReceiptNeeded());
+    return { outcome: "no_receipt_needed" };
+  }
+  // claim it so two MMS in a row don't both settle
+  const claimed = await reqs.findOneAndUpdate(
+    { transactionId: waiting.transactionId, status: "waiting" },
+    { $set: { status: "processing", updatedAt: deps.now().toISOString() } },
+    { returnDocument: "after" },
+  );
+  if (!claimed) return { outcome: "duplicate" };
+  const release = () =>
+    reqs.updateOne({ transactionId: claimed.transactionId }, { $set: { status: "waiting", updatedAt: deps.now().toISOString() } });
+
+  const tx = await (await deps.collections()).transactions.findOne({ id: claimed.transactionId });
+  if (!tx) {
+    await reqs.updateOne({ transactionId: claimed.transactionId }, { $set: { status: "done" } });
+    return { outcome: "no_receipt_needed" };
   }
 
-  const p = await payout(tx.employeeId, verdict.approvedAmount, { transactionId: tx.id });
-
-  if (p.status === "paid") {
-    await transactions.updateOne({ id: tx.id }, { $set: { status: "paid" } });
-    await decisions.updateOne(
-      { transactionId: tx.id },
-      { $set: { paidAt: new Date().toISOString(), amountPaid: p.amount } },
-    );
-    await sendPaidBack(phone, p.amount, p.link);
-  } else {
-    await transactions.updateOne({ id: tx.id }, { $set: { status: "needs_approval" } });
-    await sendSms(phone, `${formatUsd(p.amount)} at ${tx.merchant} needs manager approval. We'll text you once it's paid.`);
+  let parsed;
+  try {
+    const media = await deps.fetchMedia(mediaUrl);
+    if (!media.mimeType.startsWith("image/")) throw new Error(`not an image: ${media.mimeType}`);
+    parsed = await deps.parseReceipt(media.data, media.mimeType);
+  } catch (e) {
+    parsed = { ok: false as const, error: e instanceof Error ? e.message : String(e) };
   }
-  return { outcome: p.status, payout: p };
+  if (!parsed.ok) {
+    await release();
+    await sendSms(employee.phone, texts.unreadableReceipt());
+    return { outcome: "unreadable", error: parsed.error };
+  }
+
+  // Card totals include tip, receipts sometimes don't. Only reject a clearly different bill.
+  const total = parsed.receipt.total;
+  if (total != null && Math.abs(total - tx.amount) > Math.max(2, tx.amount * 0.3)) {
+    await release();
+    await sendSms(employee.phone, texts.receiptMismatch(total, tx.amount, tx.merchant));
+    return { outcome: "mismatch", receiptTotal: total };
+  }
+
+  const out = await settle(tx, employee, parsed.receipt.items, true);
+  await reqs.updateOne({ transactionId: tx.id }, { $set: { status: "done", updatedAt: deps.now().toISOString() } });
+  return out;
+}
+
+/** Policy -> ledger -> money -> text. */
+export async function settle(tx: Transaction, employee: Emp, items: LineItem[], withReceipt: boolean): Promise<ReimburseOutcome> {
+  const rules = await deps.getActiveRules();
+  // per_day caps (e.g. meals $75/day) need what's already been paid in that category
+  const firstPass = checkPolicy({ amount: tx.amount, merchant: tx.merchant, category: tx.category }, items, rules);
+  const spentToday = firstPass.category ? await paidInWindow(employee.id, { category: firstPass.category }) : 0;
+  const result = spentToday
+    ? checkPolicy({ amount: tx.amount, merchant: tx.merchant, category: tx.category, spentTodayInCategory: spentToday }, items, rules)
+    : firstPass;
+
+  const policy: PolicySnapshot = {
+    requestedAmount: tx.amount,
+    approvedAmount: result.approvedAmount,
+    excluded: result.excluded,
+    category: result.category,
+    message: result.message,
+    receipt: withReceipt,
+  };
+  const reason = `${result.category ?? tx.category} at ${tx.merchant}`;
+
+  if (result.approvedAmount <= 0) {
+    // still goes in the ledger, so every decision about money is auditable
+    const now = deps.now().toISOString();
+    try {
+      await (await ledger()).insertOne({
+        id: newPayoutId(),
+        idempotencyKey: `tx:${tx.id}`,
+        employeeId: employee.id,
+        transactionId: tx.id,
+        amount: 0,
+        reason: `${reason}: not covered`,
+        policy,
+        status: "rejected",
+        createdAt: now,
+        updatedAt: now,
+        history: [event("rejected", `policy approved $0: ${result.message}`)],
+      });
+    } catch (e) {
+      if (isDuplicateKey(e)) return { outcome: "duplicate" };
+      throw e;
+    }
+    await (await deps.collections()).transactions.updateOne({ id: tx.id }, { $set: { status: "rejected" } });
+    await sendSms(employee.phone, texts.notCovered(tx.amount, tx.merchant, result.excluded));
+    return { outcome: "rejected", policy };
+  }
+
+  // the amount comes from checkPolicy (plain code); no model output ever sets it
+  const res = await payout(employee.id, result.approvedAmount, { transactionId: tx.id, reason: `${reason}: ${result.message}`, policy });
+  if (res.duplicate) return { outcome: "duplicate" };
+  await handlePayoutResult(res, tx, employee);
+  return { outcome: res.status, payout: res, policy };
 }

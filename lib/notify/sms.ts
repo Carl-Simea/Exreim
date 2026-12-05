@@ -1,58 +1,68 @@
 import twilio from "twilio";
-import { getDb } from "@/lib/db";
+import { deps } from "@/lib/payout/deps";
+import { texts, usd } from "./messages";
 
-export type WorkCheckTx = {
-  merchant: string;
-  amount: number;
-};
+export type WorkCheckTx = { merchant: string; amount: number };
+export type SentSms = { to: string; body: string; sid: string; mocked: boolean };
+export type SmsTransport = (to: string, body: string) => Promise<{ sid: string }>;
 
-const SID = process.env.TWILIO_SID;
-const TOKEN = process.env.TWILIO_TOKEN;
-const FROM = process.env.TWILIO_NUMBER;
-
-export const smsIsMocked = !SID || !TOKEN || !FROM;
+export const smsIsMocked = () =>
+  !process.env.TWILIO_SID || !process.env.TWILIO_TOKEN || !process.env.TWILIO_NUMBER;
 
 let client: ReturnType<typeof twilio> | null = null;
-function getClient() {
-  if (!client) client = twilio(SID, TOKEN);
-  return client;
+const twilioTransport: SmsTransport = async (to, body) => {
+  client ??= twilio(process.env.TWILIO_SID, process.env.TWILIO_TOKEN);
+  const msg = await client.messages.create({ to, from: process.env.TWILIO_NUMBER!, body });
+  return { sid: msg.sid };
+};
+
+let override: SmsTransport | null = null;
+
+/** tests: capture texts instead of sending them. pass null to restore. */
+export function setSmsTransport(t: SmsTransport | null) {
+  override = t;
 }
 
-export function formatUsd(amount: number): string {
-  return `$${amount.toFixed(2)}`;
-}
-
-/** Send any SMS. Logs instead of sending when Twilio keys are missing. */
-export async function sendSms(to: string, body: string): Promise<{ sid: string; mocked: boolean }> {
-  let out: { sid: string; mocked: boolean };
-  if (smsIsMocked) {
-    console.log(`[sms:mock] -> ${to}: ${body}`);
-    out = { sid: `mock_${Date.now()}`, mocked: true };
-  } else {
-    const msg = await getClient().messages.create({ to, from: FROM!, body });
-    out = { sid: msg.sid, mocked: false };
-  }
-  await logMessage(to, body, out);
-  return out;
-}
+export const formatUsd = usd;
 
 /** Outbound text log (collection "messages") so the dashboard can show what was sent. Never throws. */
-async function logMessage(to: string, body: string, r: { sid: string; mocked: boolean }) {
+async function logMessage(m: SentSms) {
   try {
-    await (await getDb()).collection("messages").insertOne({ to, body, ...r, createdAt: new Date().toISOString() });
+    await (await deps.db()).collection("messages").insertOne({ ...m, createdAt: deps.now().toISOString() });
   } catch {
     // logging only
   }
 }
 
-/** "You spent $X at MERCHANT. Work expense? Reply Y or N" */
-export async function sendWorkCheck(phone: string, tx: WorkCheckTx) {
-  const body = `You spent ${formatUsd(tx.amount)} at ${tx.merchant}. Work expense? Reply Y or N`;
-  return sendSms(phone, body);
+/** Send any SMS (and log it). Logs instead of sending when Twilio keys are missing. Never throws. */
+export async function sendSms(to: string, body: string): Promise<SentSms> {
+  const sent = await deliver(to, body);
+  await logMessage(sent);
+  return sent;
 }
 
-/** "Paid back $X <link>" */
-export async function sendPaidBack(phone: string, amount: number, link?: string) {
-  const body = link ? `Paid back ${formatUsd(amount)} ${link}` : `Paid back ${formatUsd(amount)}`;
-  return sendSms(phone, body);
+async function deliver(to: string, body: string): Promise<SentSms> {
+  try {
+    if (override) return { to, body, ...(await override(to, body)), mocked: true };
+    if (smsIsMocked()) {
+      console.log(`[sms:mock] -> ${to}: ${body}`);
+      return { to, body, sid: `mock_${Date.now()}`, mocked: true };
+    }
+    try {
+      return { to, body, ...(await twilioTransport(to, body)), mocked: false };
+    } catch (first) {
+      console.warn(`[sms] send to ${to} failed, retrying once`, first);
+      await new Promise((r) => setTimeout(r, 400));
+      return { to, body, ...(await twilioTransport(to, body)), mocked: false };
+    }
+  } catch (err) {
+    // a failed text must never undo or block a payout that already happened
+    console.error(`[sms] send to ${to} failed`, err);
+    return { to, body, sid: "failed", mocked: false };
+  }
+}
+
+/** "You spent $X at MERCHANT. Work expense? Reply Y or N" */
+export function sendWorkCheck(phone: string, tx: WorkCheckTx) {
+  return sendSms(phone, texts.workCheck(tx.amount, tx.merchant));
 }
