@@ -168,7 +168,7 @@ export default function MoneyFlowPanel({ initial, pollMs = 3000 }: { initial?: M
                   <div className="truncate text-sm text-slate-200">
                     Paid {r.employeeName.split(" ")[0]} <span className="text-slate-500">· {r.merchant}</span>
                   </div>
-                  <div className="mt-0.5 text-xs text-slate-600">{ago(r.paidAt, now)}</div>
+                  <div className="mt-0.5 text-xs text-slate-600" suppressHydrationWarning>{ago(r.paidAt, now)}</div>
                 </div>
                 <span className="shrink-0 font-mono text-sm tabular-nums text-slate-300">−{usd(r.paid)}</span>
               </div>
