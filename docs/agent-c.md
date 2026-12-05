@@ -1,8 +1,9 @@
 # agent C: notify + payout
 
-Owns `lib/notify/`, `lib/payout/`, `lib/sponsors/monk.ts`, `app/api/sms/`, `app/api/charge/`, `app/api/approve/`.
+Owns `lib/notify/`, `lib/payout/`, `lib/sponsors/monk.ts`, `app/api/{sms,charge,approve,rebill}/`,
+`app/components/MoneyFlowPanel.tsx`, `app/rebills/`.
 
-Tests: `npx tsx --test lib/payout/__tests__/*.test.ts` (40 tests, Twilio/Stripe/CDP/Monk/Gemini/Mongo all faked).
+Tests: `npx tsx --test lib/payout/__tests__/*.test.ts` (52 tests, Twilio/Stripe/CDP/Monk/Gemini/Mongo all faked).
 
 ## Status
 
@@ -25,6 +26,25 @@ Tests: `npx tsx --test lib/payout/__tests__/*.test.ts` (40 tests, Twilio/Stripe/
 - [x] Standards pass: zod on every API input (charge, approve, Twilio webhook), no `any`, money always `$1,234.56`,
       retries (Stripe network retries, Twilio resend, Monk backoff), mocks when keys are missing.
 - [x] Merged build check: A + B + D + C passes `next build` (after the two fixes under "Blocking the build").
+
+## Phase 3: Monk client rebills
+
+- [x] Billable charges (Cognee tag on `decisions.billable`, manual tag, or calendar "Dinner w/ <Client>") get a
+      Monk AR rebill invoice as soon as they're paid: "paid Maya $86 → invoice Northwind $86". One invoice per payout.
+- [x] Money out vs money back in panel (`MoneyFlowPanel`, on `/rebills`) with the Powered by Monk badge, live counters,
+      slide-in rows, relative times, mobile layout. Screenshots in `docs/screenshots/`.
+- [x] `GET /api/rebill` (summary), `POST /api/rebill {transactionId, clientName, projectName?}` (manual tag).
+- [x] Merged `agent-a` into `agent-c`. A's `lib/notify/reply.ts` (`handleReply`) and `lib/payout/approve.ts`
+      (`approvePayout` / `rejectPayout`) keep their signatures but run on the ledger-first engine.
+      Texts are still logged to `messages`. The branch builds on its own now.
+
+**For B (Cognee):** write `decisions.billable = { clientId, clientName, projectId?, projectName?, source: "cognee",
+confidence (0..1), evidence }`. Invalid tags are ignored. Under 0.6 confidence nothing is invoiced.
+
+**For A:** drop `<MoneyFlowPanel initial={await moneyFlow()} />` into the dashboard
+(`import MoneyFlowPanel from "@/app/components/MoneyFlowPanel"`, `moneyFlow` from `@/lib/payout/rebill`). It polls
+`/api/rebill` every 3s. Swap that for your change stream when it's ready. Also add `MONK_AR_INVOICE_URL` to
+`.env.example`.
 
 ## Who decides money
 
@@ -62,7 +82,9 @@ If `APPROVE_API_TOKEN` is set, send `Authorization: Bearer <token>`.
 |---|---|
 | `payouts` | the ledger, one row per transaction (`idempotencyKey: "tx:<id>"`), with `history[]` (status, note, at, by) and `monk` export status |
 | `receipt_requests` | receipts we're waiting on |
-| `monk_exports` | Monk records (mock mode), shaped exactly like the live payload |
+| `monk_exports` | Monk AP records (mock mode), shaped exactly like the live payload |
+| `monk_invoices` | Monk AR rebill invoices (mock mode) |
+| `rebills` | our record of every rebill (live or mock): payout → client invoice, unique per payout |
 | `rate_limits` | per-phone hits, TTL 1h |
 
 Also updates `transactions.status`, `decisions.paidAt/amountPaid` (dashboard counter) and `feedback`.
@@ -78,7 +100,8 @@ Also updates `transactions.status`, `decisions.paidAt/amountPaid` (dashboard cou
 | `STRIPE_PAYOUT_DESTINATION` | Connect transfer to `acct_...` | PaymentIntent on a test card, Stripe receipt link |
 | `CDP_API_KEY_ID`, `CDP_API_KEY_SECRET`, `CDP_WALLET_SECRET` | USDC rail | Stripe |
 | `PAYOUT_RAIL=usdc`, `USDC_RECIPIENT` | USDC for everyone (else per employee `payoutRail: "usdc"` + `walletAddress`) | Stripe |
-| `MONK_EXPORT_URL`, `MONK_API_KEY` | live Monk export | records stored in `monk_exports` |
+| `MONK_EXPORT_URL`, `MONK_API_KEY` | live Monk AP export | records stored in `monk_exports` |
+| `MONK_AR_INVOICE_URL` (+ `MONK_API_KEY`) | live Monk rebill invoices | stored in `monk_invoices` |
 | `APPROVE_API_TOKEN` | lock down `/api/approve` | open (demo) |
 | `TWILIO_SKIP_SIGNATURE=1` | local curl only | |
 

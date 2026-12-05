@@ -63,7 +63,7 @@ function Arrow() {
   );
 }
 
-const SOURCE_LABEL: Record<string, string> = { cognee: "Cognee graph", calendar: "calendar", manual: "tagged by hand" };
+const SOURCE_LABEL: Record<string, string> = { cognee: "Cognee", calendar: "calendar", manual: "manual tag" };
 
 export default function MoneyFlowPanel({ initial, pollMs = 3000 }: { initial?: MoneyFlow | null; pollMs?: number }) {
   const [data, setData] = useState<MoneyFlow | null>(initial ?? null);
