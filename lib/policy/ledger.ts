@@ -5,7 +5,7 @@
  */
 import { cityAt } from "./cities";
 import { evaluate, localDay, round } from "./engine";
-import type { CityKey, LineItem, PolicyContext, PolicyResult, PolicyRules, PolicyTx } from "./types";
+import type { CityKey, LineItem, PerDiemRates, PolicyContext, PolicyResult, PolicyRules, PolicyTx } from "./types";
 
 export type LedgerTx = PolicyTx & { id: string; employeeId: string; timestamp: string };
 
@@ -27,6 +27,8 @@ export type LedgerOptions<T extends LedgerTx> = {
   itemsFor?: (tx: T) => LineItem[] | undefined;
   /** charges that go through policy; others still count for trip detection. Default: all */
   include?: (tx: T) => boolean;
+  /** live per diem rates (Nimble), else the hardcoded table */
+  perDiemRates?: PerDiemRates;
 };
 
 const DEFAULT_EMP: EmployeeInfo = { homeCity: "nyc", timezone: "America/New_York" };
@@ -109,6 +111,7 @@ export function runLedger<T extends LedgerTx>(txs: T[], opts: LedgerOptions<T>):
       spentToday: spentDay.get(dayKey) ?? 0,
       spentTodayByCategory: { ...(spentDayCat.get(dayKey) ?? {}) },
       tripSpent: tripKey ? spentTrip.get(tripKey) ?? 0 : 0,
+      perDiemRates: opts.perDiemRates,
     };
     const result = evaluate(tx, items, opts.rules, ctx);
     rows.push({ tx, result, ctx, items, tripId: trip?.id ?? null });

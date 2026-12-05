@@ -89,6 +89,10 @@ export type Transaction = PolicyTx;
 
 export type CityKey = "nyc" | "chicago" | "sf" | "la";
 
+/** A city's per diem. `source` says where the numbers came from (shown in the UI). */
+export type PerDiemRate = { lodging: number; meals: number; source: "nimble" | "table"; fetchedAt?: string };
+export type PerDiemRates = Partial<Record<CityKey, PerDiemRate>>;
+
 /** Running state the engine needs beyond the charge itself. All optional. */
 export type PolicyContext = {
   /** IANA tz for weekend/day math. Default America/New_York */
@@ -111,6 +115,8 @@ export type PolicyContext = {
   tripSpent?: number;
   /** a receipt has been attached (even if items couldn't be read) */
   hasReceipt?: boolean;
+  /** live per diem rates (Nimble) that override the hardcoded table */
+  perDiemRates?: PerDiemRates;
 };
 
 export type PolicyStatus = "approved" | "partial" | "flagged" | "rejected";

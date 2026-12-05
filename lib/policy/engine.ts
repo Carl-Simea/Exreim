@@ -186,7 +186,8 @@ function categoryCap(
   const nights = Math.max(1, tx.nights ?? ctx.tripNights ?? 1);
 
   if (rules.perDiem && onTrip && tripCity && c.perDiem) {
-    const pd = PER_DIEM[tripCity];
+    const live = ctx.perDiemRates?.[tripCity];
+    const pd = { label: PER_DIEM[tripCity].label, lodging: live?.lodging ?? PER_DIEM[tripCity].lodging, meals: live?.meals ?? PER_DIEM[tripCity].meals };
     if (c.perDiem === "meals") {
       const partial = ctx.tripDay && ctx.tripDay !== "middle";
       const rate = round(pd.meals * (partial ? PARTIAL_DAY_RATE : 1));
