@@ -2,6 +2,7 @@
 // dashboard's employee view, so both paths go through the same claim -> feedback -> reimburse.
 import { deps } from "@/lib/payout/deps";
 import { startReimbursement, type ReimburseOutcome } from "@/lib/payout/reimburse";
+import { mark } from "@/lib/payout/timing";
 import { texts } from "./messages";
 import { sendSms } from "./sms";
 
@@ -52,6 +53,7 @@ export async function handleReply(
   // Claim it first so a double "Y" (or SMS + web at once) can't pay twice.
   const claimed = await c.transactions.updateOne({ id: tx.id, status: "unsure" }, { $set: { status: answer } });
   if (claimed.modifiedCount !== 1) return { handled: false, why: "already_answered" };
+  await mark(tx.id, "reply_received");
 
   await c.feedback.insertOne({
     transactionId: tx.id,

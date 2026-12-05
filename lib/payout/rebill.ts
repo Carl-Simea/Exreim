@@ -2,7 +2,7 @@
 // "paid Maya $86.00 -> invoice Northwind $86.00"
 import { z } from "zod";
 import type { Employee, Transaction } from "@/lib/types";
-import { createRebillInvoice, rebillNumber, type MonkInvoice, type MonkInvoiceResult } from "@/lib/sponsors/monk";
+import { createRebillInvoice, monkArIsMocked, rebillNumber, type MonkInvoice, type MonkInvoiceResult } from "@/lib/sponsors/monk";
 import { BillableTag, MIN_REBILL_CONFIDENCE, resolveBillable } from "./billable";
 import { deps } from "./deps";
 import { event, isDuplicateKey, ledger, type LedgerRow } from "./ledger";
@@ -248,7 +248,7 @@ export async function moneyFlow(opts: { sinceDays?: number; limit?: number } = {
           : null,
       };
     }),
-    monkMode: process.env.MONK_AR_INVOICE_URL && process.env.MONK_API_KEY ? "live" : "mock",
+    monkMode: monkArIsMocked() ? "mock" : "live",
   };
 }
 

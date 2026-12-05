@@ -55,9 +55,19 @@ export function matches(doc: Doc, q: Doc = {}): boolean {
   });
 }
 
+function setPath(doc: Doc, path: string, v: unknown) {
+  const keys = path.split(".");
+  let o: Doc = doc;
+  for (const k of keys.slice(0, -1)) {
+    if (!isObj(o[k])) o[k] = {};
+    o = o[k] as Doc;
+  }
+  o[keys[keys.length - 1]] = v;
+}
+
 function applyUpdate(doc: Doc, u: Doc, inserting: boolean) {
   const part = (k: string) => (isObj(u[k]) ? (u[k] as Doc) : {});
-  for (const [k, v] of Object.entries(part("$set"))) doc[k] = v;
+  for (const [k, v] of Object.entries(part("$set"))) setPath(doc, k, v);
   for (const k of Object.keys(part("$unset"))) delete doc[k];
   for (const [k, v] of Object.entries(part("$inc"))) doc[k] = ((doc[k] as number) ?? 0) + (v as number);
   for (const [k, v] of Object.entries(part("$push"))) doc[k] = [...((doc[k] as unknown[]) ?? []), v];

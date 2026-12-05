@@ -6,6 +6,7 @@ import { deps } from "./deps";
 import { exportToMonk, type MonkRecord } from "@/lib/sponsors/monk";
 import { event, ledger, type LedgerRow } from "./ledger";
 import { rebillPayout } from "./rebill";
+import { mark } from "./timing";
 import type { PayoutResult } from "./index";
 
 type Emp = Pick<Employee, "id" | "name" | "phone"> & { managerPhone?: string };
@@ -64,6 +65,7 @@ export async function markPaid(row: LedgerRow, tx: Tx, employee: Emp) {
     { $set: { paidAt: row.paidAt ?? deps.now().toISOString(), amountPaid: row.amount } },
   );
   await sendSms(employee.phone, paidText(row, tx));
+  await mark(tx.id, "paid_text_sent");
 
   // finance-ops sync after the employee has their money; failure is recorded, never thrown
   const monk = await exportToMonk(monkRecordFor(row, tx, employee));
@@ -101,6 +103,7 @@ export async function requestApproval(row: LedgerRow, tx: Tx, employee: Emp) {
       { $set: { managerPhone }, $push: { history: event("needs_approval", `texted manager at ${managerPhone}`) } },
     );
     await sendSms(managerPhone, texts.managerRequest(employee.name, row.amount, tx.category || tx.merchant));
+    await mark(tx.id, "manager_requested");
   } else {
     console.warn(`[approve] no manager phone for ${employee.id}; ${row.id} waits on the dashboard`);
   }

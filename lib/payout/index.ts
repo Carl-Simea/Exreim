@@ -12,6 +12,7 @@ import {
 } from "./ledger";
 import { payWithStripe, stripeConfigured, type RailResult } from "./stripe";
 import { payWithUsdc, usdcRecipient } from "./usdc";
+import { mark } from "./timing";
 
 export type { LedgerRow, PolicySnapshot } from "./ledger";
 
@@ -60,7 +61,14 @@ function toResult(row: LedgerRow, duplicate: boolean): PayoutResult {
 export async function payout(
   employeeId: string,
   amount: number,
-  opts: { transactionId?: string; idempotencyKey?: string; reason?: string; policy?: PolicySnapshot | null } = {},
+  opts: {
+    transactionId?: string;
+    idempotencyKey?: string;
+    reason?: string;
+    policy?: PolicySnapshot | null;
+    /** policy flagged it (weekend, uncategorized...): park for a manager whatever the amount */
+    requireApproval?: string;
+  } = {},
 ): Promise<PayoutResult> {
   if (!Number.isFinite(amount) || amount <= 0) throw new Error(`invalid payout amount: ${amount}`);
   amount = round2(amount);
@@ -75,12 +83,15 @@ export async function payout(
     amount,
     reason: opts.reason ?? "reimbursement",
     policy: opts.policy ?? null,
-    status: amount >= AUTO_PAY_LIMIT ? "needs_approval" : "pending",
+    status: amount >= AUTO_PAY_LIMIT || opts.requireApproval ? "needs_approval" : "pending",
     createdAt: now,
     updatedAt: now,
     history: [],
   };
-  if (row.status === "needs_approval") {
+  if (opts.requireApproval && amount < AUTO_PAY_LIMIT) {
+    row.reason = `${opts.reason ?? "reimbursement"} (policy flagged: ${opts.requireApproval})`;
+    row.history.push(event("needs_approval", `policy flagged for review: ${opts.requireApproval}`));
+  } else if (row.status === "needs_approval") {
     row.reason = `${opts.reason ?? "reimbursement"} (over the ${usd(AUTO_PAY_LIMIT)} auto-pay limit)`;
     row.history.push(event("needs_approval", `${usd(amount)} is at or over the ${usd(AUTO_PAY_LIMIT)} auto-pay limit`));
   } else {
@@ -150,6 +161,7 @@ export async function execute(payoutId: string): Promise<PayoutResult> {
       res = { externalId: `mock_${claimed.id}` };
     }
     const paidAt = deps.now().toISOString();
+    if (claimed.transactionId) await mark(claimed.transactionId, "payout_sent");
     const set = {
       status: "paid" as const,
       rail,

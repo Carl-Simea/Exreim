@@ -12,6 +12,7 @@
 //    (`monk_exports`, `monk_invoices`), so the dashboard shows what would have synced.
 import { z } from "zod";
 import { deps } from "@/lib/payout/deps";
+import { isDemo } from "@/lib/payout/demo";
 
 export const MONK_SPONSOR = {
   name: "Monk",
@@ -44,7 +45,7 @@ const MonkResponse = z.object({ id: z.string().optional(), recordId: z.string().
 
 export type MonkExport = { status: "exported" | "mocked" | "failed"; recordId?: string; error?: string; at: string };
 
-export const monkIsMocked = () => !process.env.MONK_EXPORT_URL || !process.env.MONK_API_KEY;
+export const monkIsMocked = () => isDemo() || !process.env.MONK_EXPORT_URL || !process.env.MONK_API_KEY;
 
 type Fetch = typeof fetch;
 let fetchImpl: Fetch | null = null;
@@ -156,7 +157,7 @@ export type MonkInvoiceResult = {
   at: string;
 };
 
-export const monkArIsMocked = () => !process.env.MONK_AR_INVOICE_URL || !process.env.MONK_API_KEY;
+export const monkArIsMocked = () => isDemo() || !process.env.MONK_AR_INVOICE_URL || !process.env.MONK_API_KEY;
 
 /** Stable, human-readable invoice number from the payout id: RB-20261202-7F3A9C */
 export function rebillNumber(payoutId: string, issued: Date): string {

@@ -126,12 +126,25 @@ test("all-alcohol bill is not covered and says why", async () => {
   h.setReceipt({ total: 24, items: [{ name: "IPA", quantity: 3, price: 24 }] });
   await photo();
   assert.equal(h.tx(tx.id).status, "rejected");
-  assert.equal(h.lastTextTo(MAYA.phone), "$24.00 at The Tap Bar isn't covered by policy: the tap bar excluded.");
+  assert.equal(h.lastTextTo(MAYA.phone), "$24.00 at The Tap Bar isn't covered by policy: bar isn't a covered expense type.");
   assert.equal(h.payouts()[0].status, "rejected"); // audited even with $0
   assert.equal(h.stripeCalls.length, 0);
 });
 
 // ---------- manager approvals ----------
+
+test("policy-flagged charge (weekend) goes to the manager even under $100", async () => {
+  const tx = await h.addTx({ merchant: "Uber", category: "rideshare", amount: 23, timestamp: "2026-12-05T14:00:00.000Z" }); // Saturday
+  await reply("Y");
+  assert.equal(h.stripeCalls.length, 0);
+  assert.equal(h.tx(tx.id).status, "needs_approval");
+  assert.equal(h.lastTextTo(MANAGER_PHONE), "Maya requests $23.00 rideshare, approve? Y/N");
+  const row = h.payouts()[0];
+  assert.match(row.reason, /policy flagged: Weekend/);
+  assert.deepEqual(row.policy?.flags, ["Weekend charge, needs review"]);
+  await managerSays("Y");
+  assert.equal(h.tx(tx.id).status, "paid");
+});
 
 async function hotelNeedingApproval() {
   const tx = await h.addTx({ merchant: "Marriott", category: "Hotel", amount: 212 });

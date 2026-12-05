@@ -1,6 +1,6 @@
 // Every text the employee or manager can get, in one place.
 
-export type ExcludedLine = { item: string; reason: string };
+export type ExcludedLine = { item: string; reason: string; amount?: number; kind?: string };
 
 const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -25,6 +25,8 @@ function plural(word: string, n: number): string {
  */
 export function describeExclusions(excluded: ExcludedLine[]): string {
   const parts = excluded.map((e) => {
+    // caps and whole-charge rules (weekend, banned merchant/category) read best as the rule itself
+    if (e.kind && e.kind !== "banned" && e.kind !== "personal") return e.reason;
     if (/over limit$/i.test(e.item)) return e.reason;
     const m = e.item.match(/^(\d+)\s*[×x]\s+(.+)$/);
     if (m) {

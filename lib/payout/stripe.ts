@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { demoIds, isDemo } from "./demo";
 
 export type RailResult = { externalId: string; link?: string };
 
@@ -12,7 +13,7 @@ export function setStripeClient(c: StripeLike | null) {
   override = c;
 }
 
-export const stripeConfigured = () => !!process.env.STRIPE_SECRET_KEY || !!override;
+export const stripeConfigured = () => !!process.env.STRIPE_SECRET_KEY || !!override || isDemo();
 
 function getStripe(): StripeLike {
   if (override) return override;
@@ -39,6 +40,10 @@ export async function payWithStripe(p: {
   amount: number;
   transactionId?: string;
 }): Promise<RailResult> {
+  if (isDemo() && !override) {
+    const id = demoIds.stripePaymentIntent();
+    return { externalId: id, link: `https://dashboard.stripe.com/test/payments/${id}` };
+  }
   const s = getStripe();
   const metadata = {
     payoutId: p.idempotencyKey,

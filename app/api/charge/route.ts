@@ -6,11 +6,15 @@ import { explainTransaction } from "@/lib/scoring/explain";
 import { sendWorkCheck } from "@/lib/notify/sms";
 import { CHARGE_LIMIT, rateLimit } from "@/lib/notify/ratelimit";
 import { deps } from "@/lib/payout/deps";
-import { startReimbursement } from "@/lib/payout/reimburse";
+import { saveKnownItems, startReimbursement } from "@/lib/payout/reimburse";
+import { isDemo } from "@/lib/payout/demo";
+import { mark } from "@/lib/payout/timing";
 import { buildScoringContext } from "@/lib/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const EXPLAIN_BUDGET_MS = 1200;
 
 const ChargeBody = z.object({
   phone: z.string().min(5),
@@ -21,10 +25,22 @@ const ChargeBody = z.object({
   lat: z.coerce.number().optional(),
   lng: z.coerce.number().optional(),
   timestamp: z.string().optional(),
+  // itemized carts (e.g. /checkout) count as the receipt: no photo needed
+  items: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(200),
+        quantity: z.coerce.number().positive().max(1000).default(1),
+        price: z.coerce.number().min(-100_000).max(100_000),
+      }),
+    )
+    .max(200)
+    .optional(),
 });
 
 // POST {phone, merchant, category, amount} -> save -> score -> work: reimburse, unsure: text, personal: ignore
 export async function POST(req: Request) {
+  const receivedAt = new Date();
   const parsed = ChargeBody.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "invalid body", issues: parsed.error.issues }, { status: 400 });
@@ -52,11 +68,22 @@ export async function POST(req: Request) {
     status: "new",
   };
   await c.transactions.insertOne({ ...tx });
+  await Promise.all([
+    body.items?.length ? saveKnownItems(tx.id, body.items) : null,
+    mark(tx.id, "charge_received", receivedAt),
+  ]);
 
   const ctx = await buildScoringContext(c, employee);
   const score = scoreTransaction(tx, ctx);
-  // gemini rewrites the reason for "unsure" charges (falls back to the template)
-  score.reason = (await explainTransaction(tx, score)).reason;
+  // gemini rewrites the reason for "unsure" charges. Capped so a slow model can't eat the
+  // "paid back in under 5s" budget; skipped in demo mode. The template reason is the fallback.
+  if (!isDemo() && score.tier === "unsure") {
+    const explained = await Promise.race([
+      explainTransaction(tx, score).catch(() => null),
+      new Promise<null>((r) => setTimeout(() => r(null), EXPLAIN_BUDGET_MS)),
+    ]);
+    if (explained?.reason) score.reason = explained.reason;
+  }
   await c.decisions.insertOne({
     transactionId: tx.id,
     employeeId: tx.employeeId,
@@ -66,7 +93,7 @@ export async function POST(req: Request) {
     signals: score.signals,
     createdAt: deps.now().toISOString(),
   });
-  await c.transactions.updateOne({ id: tx.id }, { $set: { status: score.tier } });
+  await Promise.all([c.transactions.updateOne({ id: tx.id }, { $set: { status: score.tier } }), mark(tx.id, "scored")]);
   tx.status = score.tier;
 
   let action: Record<string, unknown>;
@@ -74,12 +101,15 @@ export async function POST(req: Request) {
     const out = await startReimbursement(tx, employee);
     action = { action: "reimburse", ...out, ...("payout" in out ? { payout: { ...out.payout, row: undefined } } : {}) };
   } else if (score.tier === "unsure") {
-    action = { action: "texted", sms: await sendWorkCheck(employee.phone, tx) };
+    const sms = await sendWorkCheck(employee.phone, tx);
+    await mark(tx.id, "work_check_sent");
+    action = { action: "texted", sms };
   } else {
     action = { action: "ignored" };
   }
 
   return NextResponse.json({
+    orderId: tx.id,
     transaction: tx,
     score: { tier: score.tier, score: score.score, reason: score.reason },
     ...action,
