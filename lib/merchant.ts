@@ -77,7 +77,8 @@ export function normalizeMerchant(raw: string) {
     .trim();
 }
 
-const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+// Capitalize after start/space/hyphen only, so "JOE'S" -> "Joe's" (not "Joe'S")
+const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s-])(\w)/g, (_, p: string, c: string) => p + c.toUpperCase());
 
 export function keywordLookup(raw: string): MerchantInfo | null {
   const up = raw.toUpperCase();
@@ -143,19 +144,34 @@ async function youLookup(raw: string, apiKey: string, city?: string): Promise<Me
   return { name: name || titleCase(normalizeMerchant(raw)), category, source: "youcom" };
 }
 
-/** `city` (where the charge happened) is only used to make the You.com search local. */
-export async function lookupMerchant(raw: string, city?: string): Promise<MerchantInfo> {
+// One You.com search per merchant+city per process (seeding scores hundreds of charges).
+const youCache = new Map<string, Promise<MerchantInfo | null>>();
+
+/**
+ * `city` (where the charge happened) is only used to make the You.com search local.
+ * `feedCategory` is a category the card feed already supplied (agent-a's transactions have one);
+ * it's trusted like a keyword match, so You.com is only asked about merchants nobody recognizes.
+ */
+export async function lookupMerchant(raw: string, city?: string, feedCategory?: Category): Promise<MerchantInfo> {
   const known = keywordLookup(raw);
   if (known) return known;
+  if (feedCategory) return { name: titleCase(normalizeMerchant(raw)) || raw, category: feedCategory, source: "keyword" };
 
   const key = process.env.YDC_API_KEY || process.env.YOU_API_KEY; // YOU_API_KEY = old name
   if (key) {
-    try {
-      const found = await youLookup(raw, key, city);
-      if (found) return found;
-    } catch (err) {
-      console.warn(`[merchant] You.com lookup failed for "${raw}":`, (err as Error).message);
+    const cacheKey = `${normalizeMerchant(raw)}|${city ?? ""}`;
+    if (!youCache.has(cacheKey)) {
+      youCache.set(
+        cacheKey,
+        youLookup(raw, key, city).catch((err) => {
+          console.warn(`[merchant] You.com lookup failed for "${raw}":`, (err as Error).message);
+          youCache.delete(cacheKey); // retry next time
+          return null;
+        }),
+      );
     }
+    const found = await youCache.get(cacheKey)!;
+    if (found) return found;
   }
   return { name: titleCase(normalizeMerchant(raw)), category: "other", source: "fallback" };
 }

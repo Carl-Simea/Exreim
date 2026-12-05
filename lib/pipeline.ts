@@ -4,7 +4,7 @@ import { explainUnsure } from "./explain";
 import { lookupMerchant } from "./merchant";
 import { scoreCharge, type ScoreContext } from "./score";
 import { distanceKm } from "./time";
-import type { Charge, ScoreResult } from "./types";
+import type { Category, Charge, ScoreResult } from "./types";
 
 export function contextFor(employeeId: string): ScoreContext {
   return {
@@ -26,9 +26,15 @@ function cityFor(charge: Charge, ctx: ScoreContext): string | undefined {
   return undefined;
 }
 
-export async function scoreAndExplain(charge: Charge, opts: { explain?: boolean } = {}): Promise<ScoreResult> {
-  const ctx = contextFor(charge.employeeId);
-  const merchant = await lookupMerchant(charge.merchantRaw, cityFor(charge, ctx));
+export interface ScoreOptions {
+  explain?: boolean; // default true: Gemini "why" for unsure charges
+  ctx?: ScoreContext; // default: the local fake data (data/seed.ts)
+  feedCategory?: Category; // category the card feed supplied, if any
+}
+
+export async function scoreAndExplain(charge: Charge, opts: ScoreOptions = {}): Promise<ScoreResult> {
+  const ctx = opts.ctx ?? contextFor(charge.employeeId);
+  const merchant = await lookupMerchant(charge.merchantRaw, cityFor(charge, ctx), opts.feedCategory);
   const s = scoreCharge(charge, merchant, ctx);
   const explanation =
     s.bucket === "unsure" && opts.explain !== false ? await explainUnsure(charge, merchant, s) : undefined;

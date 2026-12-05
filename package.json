@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "test:demo": "tsx scripts/test-demo.ts",
-    "seed:db": "tsx scripts/seed-db.ts"
+    "seed:db": "tsx scripts/seed-db.ts",
+    "score:reimburse": "tsx scripts/score-reimburse.ts"
   },
   "dependencies": {
     "mongodb": "^7.10.0",
