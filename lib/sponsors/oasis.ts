@@ -81,6 +81,28 @@ export function sealLocally(tx: Transaction, s: Pick<ScoreLike, "score" | "reaso
   return seal(details, tx.employeeId, mockKey(tx.employeeId), { mode: "mock" });
 }
 
+/**
+ * Scoring needs the employee's personal history too ("you've never expensed Lyft at 11pm").
+ * Mock mode: opens the sealed records with the local key, in memory, for one scoring call. ROFL mode:
+ * the app can't open them (it has no key), so it scores with the redacted rows and the enclave, which
+ * can, rescores anything that might be personal with the full history.
+ */
+export function unsealHistory<T extends Transaction>(employeeId: string, charges: T[], sealed: { transactionId: string; sealed?: Sealed }[]): T[] {
+  if (oasisMode() === "rofl" || !sealed.length) return charges;
+  const byTx = new Map(sealed.map((d) => [d.transactionId, d.sealed]));
+  const key = mockKey(employeeId);
+  return charges.map((t) => {
+    const s = byTx.get(t.id);
+    if (!s || s.attestation.mode !== "mock") return t;
+    try {
+      const d = open(s, employeeId, key);
+      return { ...t, merchant: d.merchant, category: d.category, lat: d.lat, lng: d.lng };
+    } catch {
+      return t;
+    }
+  });
+}
+
 /** What the company database keeps for a personal charge: amount + date, nothing that says where or what. */
 export function redactTransaction<T extends Transaction>(tx: T): T {
   return { ...tx, merchant: PRIVATE_MERCHANT, category: "personal", lat: 0, lng: 0 };
